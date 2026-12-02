@@ -4,7 +4,7 @@ import { atomic, balance, DomainError, findSerial } from "./core";
 import { closeConference, createInbound, scanSerial, startConference } from "./inbound";
 import { createContract, createTransfer, receiveTransfer, registerComodatoReturn, reviewTransfer, sendTransfer, startInventory, countSerial, finishCount, approveInventory, inventoryDiff, addChips, createLink, overdueTransfers } from "./logistics";
 import { addOutboundSerial, createOutbound, reserveSerials, releaseReservation, requestOutboundInvoice, reviewOutbound, transmitOutboundInvoice, triageReturn, cancelOutboundAfterInvoiceCancel } from "./sales";
-import { invoiceEvent, invoiceXml, inutilize, SIMULATED_LABEL } from "./fiscal";
+import { invoiceEvent, invoiceXml, SIMULATED_LABEL } from "./fiscal";
 import { decideOrder, saveOrder, issueOrder } from "./purchasing";
 import { createMockCrm } from "../integrations/crm";
 import { stockPosition } from "./stock";
@@ -184,12 +184,10 @@ describe("JRN-15 inventário e demais", () => {
     expect(db.links.filter((l) => l.serial === "CAM0005" && l.to === null)).toEqual([first]); // troca encerra o anterior sem apagar
     expect(db.links.filter((l) => l.serial === "CAM0005")).toHaveLength(2);
   });
-  it("liberar reserva e inutilizar numeração", () => {
+  it("liberar reserva", () => {
     const r = reserveSerials(db, { companyId: TRAXOR, idempotencyKey: "z", serials: ["CAM0005"] }, ADMIN);
     releaseReservation(db, r.id, ADMIN);
     expect(findSerial(db, "CAM0005")!.commercial).toBe("disponivel");
-    throws(() => inutilize(db, TRAXOR, 1, 1, "teste", ADMIN), "numero_usado");
-    inutilize(db, TRAXOR, 900, 901, "Numeração pulada", ADMIN);
   });
   it("exportações CSV/Excel escapam separadores e acentos", () => {
     const csv = toCsv(["a", "b"], [["x;y", 'aspas "ok"'], [1, null]]);

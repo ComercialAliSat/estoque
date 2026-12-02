@@ -104,7 +104,7 @@ function B03() {
   if (ctx.isAdmin) {
     db.losses.filter((l) => l.status === "pendente" && l.requestedBy !== ctx.user.id && scoped(l.companyId)).forEach((l) => items.push({ id: l.id, kind: "Aprovação", text: `Baixa por perda de ${l.serials.length} série(s): ${l.reason}`, to: "/estoque/perdas" }));
     db.inbounds.filter((i) => scoped(i.companyId)).forEach((i) => i.divergences.filter((d) => d.status === "pendente" && d.requestedBy !== ctx.user.id).forEach((d) => items.push({ id: d.id, kind: "Aprovação", text: `Divergência (${d.kind}) na entrada ${i.number}`, to: to("/estoque/entradas/:id/divergencias", { id: i.id }) })));
-    db.events.filter((e) => e.status === "erro").forEach((e) => items.push({ id: e.id, kind: "Integração", text: `Evento ${e.type} com falha: ${e.error ?? ""}`, to: "/integracoes/fila" }));
+    db.events.filter((e) => e.status === "erro").forEach((e) => items.push({ id: e.id, kind: "Integração", text: `Evento ${e.type} com falha: ${e.error ?? ""}`, to: "/integracoes" }));
   }
   db.invoices.filter((i) => scoped(i.companyId) && (i.status === "com_erro" || i.status === "nao_transmitida")).forEach((i) => items.push({ id: i.id, kind: "Nota", text: `Nota ${i.status.replace("_", " ")}`, to: to("/fiscal/notas/:id", { id: i.id }) }));
   db.inbounds.filter((i) => scoped(i.companyId) && (i.status === "em_conferencia" || i.status === "divergente")).forEach((i) => items.push({ id: `conf_${i.id}`, kind: "Conferência", text: `Conferência parada: ${i.number}`, to: to("/estoque/entradas/:id/conferencia", { id: i.id }) }));

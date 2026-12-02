@@ -376,7 +376,7 @@ function G12() {
     <>
       <PageHeader code="G12" title="Revisão da transferência" subtitle="O valor é editável por usuário autorizado (RN-013) e registra quem e quando." />
       <Card>
-        <KV items={[["Tipo", t.kind.replace(/_/g, " ")], ["Origem", lname(t.fromLocationId)], ["Destino", lname(t.toLocationId)], ["Documento exigido", needsInvoice ? "Nota de transferência (simulada)" : "Nenhum (mesma empresa; parâmetro em N11)"]]} />
+        <KV items={[["Tipo", t.kind.replace(/_/g, " ")], ["Origem", lname(t.fromLocationId)], ["Destino", lname(t.toLocationId)], ["Documento exigido", needsInvoice ? "Nota de transferência (simulada)" : "Nenhum (mesma empresa; parâmetro padrão)"]]} />
         <div className="mt-3"><DataTable rows={t.serials} cols={[{ h: "Série", cell: (s) => s }, { h: "Valor de transferência", right: true, cell: (s) => <span className="flex justify-end gap-1"><Input type="number" min={0} step="0.01" className="w-32 text-right" value={edit[s] ?? t.transferValue[s] ?? 0} onChange={(e) => setEdit({ ...edit, [s]: e.target.value })} disabled={t.status !== "rascunho" && t.status !== "revisada"} /><Btn variant="ghost" disabled={edit[s] === undefined} onClick={() => act((db) => editTransferValue(db, t.id, s, Number(edit[s]), ctx.user.id), { ok: "Valor atualizado." })}>OK</Btn></span> }]} /></div>
         <div className="mt-4 flex gap-2">
           {t.status === "rascunho" && <Btn onClick={() => act((db) => reviewTransfer(db, t.id), { ok: "Revisada." })} disabled={ctx.readOnly}>Marcar como revisada</Btn>}

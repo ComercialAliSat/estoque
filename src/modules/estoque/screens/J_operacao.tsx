@@ -208,7 +208,7 @@ function J07() {
     <>
       <PageHeader code="J07" title={`Comprovante da OS ${wo.number}`} subtitle={<StatusBadge s={wo.status} />} actions={<>
         <Btn variant="secondary" onClick={() => window.print()}>Imprimir</Btn>
-        <LinkBtn to={p("/fiscal/notas/emitir")}>Emitir nota da venda</LinkBtn><LinkBtn to={p("/os/nova")}>Nova OS</LinkBtn><LinkBtn to={p("/gestao/margem")}>Margem</LinkBtn>
+        <LinkBtn to={p("/fiscal/notas/emitir")}>Emitir nota da venda</LinkBtn><LinkBtn to={p("/os/nova")}>Nova OS</LinkBtn>
         {wo.status === "finalizada" && <ReasonButton label="Reabrir" disabled={!canReopen || ctx.readOnly} onSubmit={(r) => act((db) => { db.workOrders.find((x) => x.id === wo.id)!.status = "em_execucao"; audit(db, ctx.user.id, "os.reaberta", wo.id, wo.companyId, r); }, { ok: "OS reaberta.", go: p(to("/os/:id", { id: wo.id })) })} />}</>} />
       <Card><KV items={[["Cliente", custName(ctx.db, wo.customerId)], ["Técnico", wo.technician], ["Placa", wo.plate], ["Instalados", wo.serialsOut.join(", ") || "—"], ["Retirados", wo.serialsIn.join(", ") || "—"]]} />
         <div className="mt-3 flex flex-wrap gap-2">{[...wo.serialsOut, ...wo.serialsIn].map((s) => <LinkBtn key={s} to={p(to("/estoque/equipamentos/:id", { id: findSerial(ctx.db, s)?.id ?? "" }))}>{s}</LinkBtn>)}{wo.plate && <LinkBtn to={p(to("/operacao/veiculos/:id", { id: wo.plate }))}>Veículo {wo.plate}</LinkBtn>}</div></Card>
@@ -565,7 +565,7 @@ function J23() {
   const stockCost = (pid: string) => ctx.db.serials.find((s) => s.productId === pid && s.cost !== null)?.cost ?? null;
   return (
     <>
-      <PageHeader code="J23" title={`Custos e margem da OS ${wo.number}`} subtitle="Insumo do estoque baixa o item e entra no custo da OS ao finalizar." actions={<><LinkBtn to={p("/gestao/margem")}>Ver margem</LinkBtn><LinkBtn to={p(to("/os/:id", { id: wo.id }))}>Voltar</LinkBtn></>} />
+      <PageHeader code="J23" title={`Custos e margem da OS ${wo.number}`} subtitle="Insumo do estoque baixa o item e entra no custo da OS ao finalizar." actions={<><LinkBtn to={p(to("/os/:id", { id: wo.id }))}>Voltar</LinkBtn></>} />
       <Card title="Serviço e técnico">
         <div className="grid gap-3 sm:grid-cols-4">
           <Field label="Valor cobrado do cliente (R$)"><Input type="number" min={0} step="0.01" value={f.charged} onChange={(e) => setF({ ...f, charged: e.target.value })} /></Field>

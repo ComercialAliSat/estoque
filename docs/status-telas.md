@@ -1,8 +1,8 @@
-# Status das telas (124 telas)
+# Status das telas (114 telas)
 
-Atualizado em 2026-11-08. **Pronta** = abre, grava e leva à próxima tela da especificação (coberta por teste de fumaça das 124 telas e, em parte, por testes de regra e por um percurso no navegador). **Parcial** = funciona, mas com a lacuna descrita. **Não feita** = nenhuma tela ficou sem implementação.
+Atualizado em 2026-11-08. **Pronta** = abre, grava e leva à próxima tela da especificação (coberta por teste de fumaça das 114 telas e, em parte, por testes de regra e por um percurso no navegador). **Parcial** = funciona, mas com a lacuna descrita. **Não feita** = nenhuma tela ficou sem implementação.
 
-Resumo: **88 prontas**, **36 parciais**, **0 não feitas**.
+Resumo (após retiradas): **85 prontas**, **29 parciais**, **0 não feitas**.
 
 **Importante:** o sistema roda hoje no modo demonstração (dados simulados no navegador, autenticação simulada, NF-e simulada). A camada Supabase (migrations com RLS) está escrita, mas **não foi executada contra um Postgres real** nesta sessão. Veja `docs/bloqueios.md`.
 
@@ -75,7 +75,7 @@ Resumo: **88 prontas**, **36 parciais**, **0 não feitas**.
 | G14 | Perdas e baixas | parcial | Solicitar/aprovar/rejeitar e baixa funcionam; a nota de perda não é gerada automaticamente. |
 | H01 | Posição de estoque | pronta |  |
 | H02 | Detalhe do produto no estoque | pronta |  |
-| H03 | Ficha do equipamento | parcial | Aba Documentos vazia; depreciação em L02. |
+| H03 | Ficha do equipamento | parcial | Aba Documentos vazia; custo, depreciação e payback no contrato (I05). |
 | H04 | Inventários | pronta |  |
 | H05 | Contagem | pronta |  |
 | H06 | Aprovação de ajuste | pronta |  |
@@ -86,7 +86,6 @@ Resumo: **88 prontas**, **36 parciais**, **0 não feitas**.
 | I04 | Novo comodato | pronta |  |
 | I05 | Detalhe do contrato | pronta |  |
 | I06 | Retorno de comodato | pronta |  |
-| I07 | Relatório de comodato | parcial | Payback divide a mensalidade igualmente entre os equipamentos do contrato (simplificação a validar). |
 | J01 | Ordens de serviço | pronta |  |
 | J02 | Nova OS | parcial | Vínculo opcional com demanda do Argos não implementado. |
 | J03 | Detalhe da OS | pronta |  |
@@ -114,25 +113,20 @@ Resumo: **88 prontas**, **36 parciais**, **0 não feitas**.
 | K02 | Emitir nota | pronta | Provedor SIMULADO: toda nota exibe "SIMULADA, sem valor fiscal". |
 | K03 | Detalhe da nota | parcial | PDF = impressão do navegador (DANFE simulado); e-mail é simulado. |
 | K04 | Cancelar ou corrigir nota | parcial | Prazo legal de cancelamento não é validado (conferir com o Fiscal). |
-| K05 | Inutilização | parcial | Valida faixa e justificativa e registra na auditoria; a numeração do provedor simulado não é alterada. |
-| L01 | Custo, depreciação e payback | parcial | Depreciação depende da vida útil informada pela pessoa (validar com o contador); nenhuma taxa é assumida. |
-| L02 | Detalhe de custo | parcial | Idem L01. |
-| L03 | Margem por venda | pronta | Margem de produto, serviço e comodato; só administradores. |
 | M01 | Painel de integrações | pronta |  |
 | M02 | Configurar integração | parcial | Testar conexão é simulado; mapeamento/credenciais não persistem (só auditoria). Ligações reais desligadas. |
-| M03 | Fila de eventos | pronta |  |
 | N01 | Usuários | pronta |  |
 | N02 | Criar ou editar usuário | parcial | Convite/redefinição simulados; criação real de usuário exige Edge Function + Supabase Auth. |
 | N03 | Áreas e permissões | pronta |  |
 | N04 | Editar área | parcial | Edita as ações-modelo por área; "telas liberadas por empresa" não implementado. |
 | N05 | Empresas | pronta |  |
 | N06 | Editar empresa | parcial | Falta endereço; certificado não é enviado; provedor real indisponível; teste de emissão é simulado. |
-| N07 | Importar dados do H-Control | parcial | Formato dos CSV é o definido aqui (colunas na tela); o layout real de exportação do H-Control é desconhecido. Notas só para conferência de totais. |
-| N08 | Conferir importação | parcial | Confere contagens/erros e grava produtos, clientes, séries e saldos de abertura; sem comparação com arquivos reais do H-Control. |
 | N09 | Auditoria | pronta |  |
-| N10 | Exportações | pronta |  |
-| N11 | Parâmetros | parcial | Falta numeração e textos de e-mail (dependem do provedor de NF-e / e-mail real). |
 
 ## Onde parou
 
 Todas as fases (0 a 6) foram percorridas. Nada ficou travado por falta de tempo. Os pontos que ficaram para a próxima rodada estão nas telas marcadas como parciais acima e em `docs/bloqueios.md`: ligar o Supabase real (Auth, RLS, Storage, Edge Functions), conectar o provedor de NF-e, testar a leitura com o leitor Bluetooth real e validar as regras fiscais e de depreciação com o contador.
+
+
+## Retiradas a pedido (2026-12-02)
+I07 Relatório de comodato, K05 Inutilização (existem perdas e baixas), L01 a L03 (Gestão: custo e margem não serão usados aqui), M03 Fila de eventos, N07/N08 Importação do H-Control, N10 Exportações e N11 Parâmetros. Custo, depreciação e payback passaram para o item de equipamento do contrato (I05), por número de série. A margem por venda fica no CRM, com o custo por série informado pelo estoque (M02).

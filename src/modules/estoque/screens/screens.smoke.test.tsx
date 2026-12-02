@@ -1,4 +1,4 @@
-// Teste de fumaça: cada uma das 124 telas renderiza sem quebrar para um administrador e para a operação.
+// Teste de fumaça: cada uma das 114 telas renderiza sem quebrar para um administrador e para a operação.
 import { beforeAll, describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -44,7 +44,7 @@ function idFor(code: string, db: ReturnType<Mods["getDb"]>): string {
     I02: db.events.find((e) => e.status === "recebido" && e.type === "opportunity.won")?.id ?? "x", I05: first(db.contracts), I06: first(db.contracts),
     J03: first(db.workOrders), J04: first(db.workOrders), J05: first(db.workOrders), J06: first(db.workOrders), J07: first(db.workOrders), J10: first(db.assists), J11: first(db.assists), J12: first(db.assists), J13: first(db.assists),
     J16: first(db.kitOrders), J18: first(db.chips), J22: "ABC1D23", J23: first(db.workOrders),
-    K03: first(db.invoices), K04: first(db.invoices), L02: first(db.serials), M02: "crm", N02: first(db.profiles), N04: "estoque", N06: first(db.companies), N08: first(db.hcontrol),
+    K03: first(db.invoices), K04: first(db.invoices), M02: "crm", N02: first(db.profiles), N04: "estoque", N06: first(db.companies),
   };
   return map[code] ?? "x";
 }
@@ -69,13 +69,13 @@ function render(code: string, companyId?: string) {
   ) + (companyId ?? "");
 }
 
-const NO_DATA_IN_SEED = ["G09", "N08", "J22x"];
+const NO_DATA_IN_SEED = ["G09", "J22x"];
 
-describe("124 telas renderizam (administrador, Traxor)", () => {
+describe("114 telas renderizam (administrador, Traxor)", () => {
   beforeAll(async () => { await load("u_admin", "emp_traxor"); });
-  it("o registro tem 124 telas únicas", () => {
-    expect(M.SCREENS).toHaveLength(124);
-    expect(new Set(M.SCREENS.map((s) => s.code)).size).toBe(124);
+  it("o registro tem 114 telas únicas", () => {
+    expect(M.SCREENS).toHaveLength(114);
+    expect(new Set(M.SCREENS.map((s) => s.code)).size).toBe(114);
   });
   it("cada tela está implementada", () => {
     for (const s of M.SCREENS) expect(M.groups[s.code[0]][s.code], s.code).toBeTruthy();
@@ -105,12 +105,10 @@ describe("visão Grupo e perfil de Operação", () => {
     }
     expect(failed).toEqual([]);
   });
-  it("Operação sem custo não vê valores de custo na E08 nem na L03 (mostra sem permissão)", async () => {
+  it("Operação sem custo não vê valores de custo na E08 nem na J23 (mostra sem permissão)", async () => {
     await load("u_oper", "emp_traxor");
     const e08 = render("E08");
     expect(e08).toContain("Sem permissão");
-    const l03 = render("L03");
-    expect(l03).toContain("Sem permissão");
     const j23 = render("J23");
     expect(j23).toContain("Sem permissão");
   });

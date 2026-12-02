@@ -172,14 +172,6 @@ export function invoiceEvent(db: Db, invoiceId: Id, type: "cancelamento" | "cart
   });
 }
 
-export function inutilize(db: Db, companyId: Id, from: number, to: number, reason: string, by: string) {
-  if (!reason.trim()) throw new DomainError("motivo", "Justificativa obrigatória.");
-  if (from > to) throw new DomainError("faixa", "Faixa inválida.");
-  const used = db.invoices.some((i) => i.companyId === companyId && i.number !== null && i.number >= from && i.number <= to);
-  if (used) throw new DomainError("numero_usado", "Só números não usados podem ser inutilizados.");
-  audit(db, by, "nota.inutilizacao", `${from}-${to}`, companyId, reason);
-}
-
 /** UF de origem assumida para sugerir o tipo de tributação (a UF da empresa ainda não é cadastrada; ver docs/decisions.md). */
 export const DEFAULT_ORIGIN_UF = "RS";
 

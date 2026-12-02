@@ -285,7 +285,6 @@ function A09() {
     { label: "Locais", done: db.locations.length > 0, code: "C10", path: "/cadastros/locais" },
     { label: "Áreas e permissões", done: db.profiles.some((x) => x.role === "operacao" && x.grants.length > 0), code: "N03", path: "/admin/areas" },
     { label: "Usuários", done: db.profiles.length > 1, code: "N01", path: "/admin/usuarios" },
-    { label: "Importação do H-Control", done: db.hcontrol.some((h) => h.status === "concluida"), code: "N07", path: "/admin/importacao" },
     { label: "Tipos de tributação", done: db.taxTypes.some((t) => t.active), code: "C12", path: "/cadastros/tributacao" },
     { label: "Conexão com CRM e Argos", done: false, code: "M01", path: "/integracoes" },
   ];

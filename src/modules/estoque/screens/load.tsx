@@ -13,7 +13,6 @@ const LOADERS: Record<string, () => Promise<Group>> = {
   I: () => import("./I_comercial"),
   J: () => import("./J_operacao"),
   K: () => import("./K_fiscal"),
-  L: () => import("./L_gestao"),
   M: () => import("./M_integracoes"),
   N: () => import("./N_admin"),
 };

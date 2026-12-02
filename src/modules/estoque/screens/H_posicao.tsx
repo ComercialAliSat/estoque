@@ -95,16 +95,13 @@ function H03() {
   const contract = db.contracts.find((c) => c.serials.includes(s.serial) && c.status === "ativo");
   const links = db.links.filter((l) => l.serial === s.serial);
   const hist = db.serialHistory.filter((h) => h.serialId === s.id).slice().reverse();
-  const sold = outs.find((o) => o.kind === "venda" && (o.status === "nota_autorizada" || o.status === "enviada"));
-  const saleValue = sold ? sold.unitValue[s.serial] ?? 0 : null;
   const prod = db.products.find((x) => x.id === s.productId);
   return (
     <>
       <PageHeader code="H03" title={`Equipamento ${s.serial}`} subtitle={prod?.name} actions={<>
         {inb && <LinkBtn to={p(to("/estoque/entradas/:id", { id: inb.id }))}>Nota de entrada</LinkBtn>}
         <LinkBtn to={p(`/estoque/etiquetas?tipo=serie&id=${s.id}`)}>Imprimir etiqueta</LinkBtn>
-        {!ctx.readOnly && <><LinkBtn to={p("/estoque/transferencias/nova")}>Transferir</LinkBtn><LinkBtn to={p(`/assistencia/novo?serie=${s.serial}`)}>Abrir chamado</LinkBtn></>}
-        {ctx.seeCost && <LinkBtn to={p(to("/gestao/custos/:id", { id: s.id }))}>Ver custo e payback</LinkBtn>}</>} />
+        {!ctx.readOnly && <><LinkBtn to={p("/estoque/transferencias/nova")}>Transferir</LinkBtn><LinkBtn to={p(`/assistencia/novo?serie=${s.serial}`)}>Abrir chamado</LinkBtn></>}</>} />
       <Tabs tabs={["Resumo", ...(ctx.seeCost ? ["Custo"] : []), "Vínculos", "Documentos", "Histórico"]} value={tab} onChange={setTab} />
       {tab === "Resumo" && (
         <Card><KV items={[
@@ -119,9 +116,8 @@ function H03() {
         <Card><KV items={[
           ["Nota e lote de origem", inb ? `${inb.number} / ${s.lotId}` : "—"], ["Preço de compra da série", brl(s.purchasePrice)], ["Rateio (importação)", brl(s.allocatedCost)],
           ["Custos atribuídos (reparo/RMA)", brl(s.assignedCost)], ["Custo total", <strong key="k">{brl(s.cost)}</strong>], ["Situação do custo", <StatusBadge key="s" s={s.costStatus} />],
-          ["Margem da venda", saleValue !== null && s.cost !== null ? `${brl(saleValue - s.cost)} (venda ${brl(saleValue)})` : "— (não vendido)"],
           ["Payback (comodato)", contract ? (paybackMonths(s.cost ?? 0, contract.monthlyFee / Math.max(1, contract.serials.length)) ?? "—") + " meses" : "—"],
-        ]} /><p className="mt-2 text-xs text-slate-500">Depreciação e vida útil: informe a regra validada pelo contador em Custo e payback (L02).</p></Card>
+        ]} /><p className="mt-2 text-xs text-slate-500">Depreciação e vida útil: informe a regra validada pelo contador no contrato do cliente (I05), no item do equipamento.</p></Card>
       )}
       {tab === "Vínculos" && (
         <Card><DataTable rows={[...links.map((l) => ({ k: l.id, tipo: "Chip/plataforma", desc: `${l.iccid ?? "—"} · ${l.platform ?? "—"} · ${l.plate ?? "—"}`, from: l.from, to: l.to })), ...wos.map((o) => ({ k: o.id, tipo: "OS", desc: o.number, from: o.createdAt, to: null as string | null })), ...(contract ? [{ k: contract.id, tipo: "Contrato", desc: contract.number, from: contract.start, to: contract.end as string | null }] : [])]}

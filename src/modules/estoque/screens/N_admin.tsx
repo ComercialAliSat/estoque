@@ -1,12 +1,11 @@
 import { useState, type ComponentType } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  Badge, Btn, Card, ConfirmButton, DataTable, Empty, ExportBar, Field, Input, LinkBtn, PageHeader, Select, StatusBadge, Textarea, useAct, useToast,
+  Badge, Btn, Card, ConfirmButton, DataTable, Empty, ExportBar, Field, Input, LinkBtn, PageHeader, Select, StatusBadge, useAct, useToast,
 } from "../components/ui";
-import { audit, nextId, nowIso, postMovement, normalizeCode } from "../domain/core";
+import { audit, nextId } from "../domain/core";
 import { transmitInvoice, createInvoiceDraft } from "../domain/fiscal";
-import { parseCsv } from "../domain/sheets";
-import type { Action, Area, Db, Grant, HControlLoad, Profile } from "../domain/types";
+import type { Action, Area, Grant, Profile } from "../domain/types";
 import { dt } from "../format";
 import { p, to } from "../routes";
 import { useCtx } from "../session";
@@ -187,142 +186,7 @@ function N06() {
   );
 }
 
-// ---- N07 / N08 (H-Control) ----
-interface Staged { products: string[][]; customers: string[][]; serials: string[][]; balances: string[][]; notes: string[][]; expected: Record<string, number> }
-const staged = new Map<string, Staged>();
-const FILES: { key: keyof Omit<Staged, "expected">; label: string; header: string }[] = [
-  { key: "products", label: "Produtos", header: "codigo;nome;tipo(P/C);classe;exige_serie(S/N);ncm;garantia_meses" },
-  { key: "customers", label: "Clientes", header: "nome;documento;ie;contribuinte(S/N);cidade;uf" },
-  { key: "serials", label: "Séries (saldos com série)", header: "serie;produto_codigo;local;preco" },
-  { key: "balances", label: "Saldos (sem série)", header: "produto_codigo;local;qtd" },
-  { key: "notes", label: "Notas (só conferência de totais)", header: "numero;chave;data;total" },
-];
-const body = (text: string) => parseCsv(text).filter((r, i) => !(i === 0 && /^(codigo|nome|serie|produto_codigo|numero)/i.test(r[0])));
-
-function validate(db: Db, companyId: string, s: Staged) {
-  const errors: HControlLoad["errors"] = [];
-  const codes = new Set(db.products.map((x) => x.code));
-  const newCodes = new Set<string>();
-  s.products.forEach((r, i) => {
-    if (!r[0] || !r[1]) errors.push({ file: "produtos", line: i + 1, message: "código ou nome vazio" });
-    else if (codes.has(r[0]) || newCodes.has(r[0])) errors.push({ file: "produtos", line: i + 1, message: `código ${r[0]} duplicado` });
-    else newCodes.add(r[0]);
-    if (!["P", "C"].includes(r[2])) errors.push({ file: "produtos", line: i + 1, message: "tipo deve ser P ou C" });
-    if (!/^\d{8}$/.test(r[5] ?? "")) errors.push({ file: "produtos", line: i + 1, message: "NCM deve ter 8 dígitos" });
-  });
-  const docs = new Set(db.customers.map((c) => c.document.replace(/\D/g, "")));
-  s.customers.forEach((r, i) => {
-    const d = (r[1] ?? "").replace(/\D/g, "");
-    if (!r[0]) errors.push({ file: "clientes", line: i + 1, message: "nome vazio" });
-    if (d.length !== 11 && d.length !== 14) errors.push({ file: "clientes", line: i + 1, message: "CNPJ/CPF inválido" });
-    else if (docs.has(d)) errors.push({ file: "clientes", line: i + 1, message: "documento já cadastrado" });
-    else docs.add(d);
-  });
-  const locs = db.locations.filter((l) => l.companyId === companyId);
-  const seenSerial = new Set<string>();
-  s.serials.forEach((r, i) => {
-    const sn = normalizeCode(r[0] ?? "");
-    if (!sn) errors.push({ file: "series", line: i + 1, message: "série vazia" });
-    else if (db.serials.some((x) => x.serial === sn) || seenSerial.has(sn)) errors.push({ file: "series", line: i + 1, message: `série ${sn} duplicada` });
-    seenSerial.add(sn);
-    if (!codes.has(r[1]) && !newCodes.has(r[1])) errors.push({ file: "series", line: i + 1, message: `produto ${r[1]} não existe` });
-    if (!locs.some((l) => l.name === r[2])) errors.push({ file: "series", line: i + 1, message: `local "${r[2]}" não existe` });
-    if (r[3] && Number.isNaN(Number(r[3].replace(",", ".")))) errors.push({ file: "series", line: i + 1, message: "preço inválido" });
-  });
-  s.balances.forEach((r, i) => {
-    if (!codes.has(r[0]) && !newCodes.has(r[0])) errors.push({ file: "saldos", line: i + 1, message: `produto ${r[0]} não existe` });
-    if (!locs.some((l) => l.name === r[1])) errors.push({ file: "saldos", line: i + 1, message: `local "${r[1]}" não existe` });
-    if (!(Number(r[2]) > 0)) errors.push({ file: "saldos", line: i + 1, message: "quantidade inválida" });
-  });
-  return errors;
-}
-
-function N07() {
-  const ctx = useCtx();
-  const act = useAct();
-  const nav = useNavigate();
-  const [texts, setTexts] = useState<Record<string, string>>({});
-  const upload = () => {
-    if (!ctx.company) return;
-    const s: Staged = { products: body(texts.products ?? ""), customers: body(texts.customers ?? ""), serials: body(texts.serials ?? ""), balances: body(texts.balances ?? ""), notes: body(texts.notes ?? ""), expected: {} };
-    act((db) => {
-      const id = nextId(db, "hc");
-      staged.set(id, s);
-      db.hcontrol.push({ id, at: nowIso(), by: ctx.user.id, companyId: ctx.company!.id, status: "previa", counts: { produtos: s.products.length, clientes: s.customers.length, series: s.serials.length, saldos: s.balances.length, notas: s.notes.length }, errors: validate(db, ctx.company!.id, s) });
-      return id;
-    }, { ok: "Arquivos lidos. Nada foi gravado ainda.", go: (id) => p(to("/admin/importacao/:id", { id })) });
-  };
-  return (
-    <>
-      <PageHeader code="N07" title="Importar dados do H-Control" subtitle="Carga única na virada, com o H-Control já encerrado. Nada é gravado antes de confirmar em N08. O saldo inicial vira movimento de abertura." />
-      <Card>
-        <p className="mb-2 text-sm">Empresa da carga: <strong>{ctx.company?.name ?? "escolha uma empresa no topo"}</strong></p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {FILES.map((f) => (
-            <Field key={f.key} label={f.label} hint={`Colunas: ${f.header}`}>
-              <div><Textarea rows={3} className="font-mono text-xs" value={texts[f.key] ?? ""} onChange={(e) => setTexts({ ...texts, [f.key]: e.target.value })} />
-                <input type="file" accept=".csv,.txt" className="mt-1 text-xs" onChange={async (e) => { const file = e.target.files?.[0]; if (file) setTexts({ ...texts, [f.key]: await file.text() }); }} /></div>
-            </Field>
-          ))}
-        </div>
-        <div className="mt-4 flex gap-2"><Btn disabled={ctx.readOnly || !ctx.company || Object.values(texts).every((t) => !t.trim())} onClick={upload}>Enviar arquivos</Btn><Btn variant="ghost" onClick={() => nav(p("/admin/auditoria"))}>Auditoria</Btn></div>
-      </Card>
-      <Card title="Histórico de cargas" className="mt-3"><DataTable rows={ctx.db.hcontrol.slice().reverse()} cols={[{ h: "Quando", cell: (h) => dt(h.at) }, { h: "Empresa", cell: (h) => ctx.db.companies.find((c) => c.id === h.companyId)?.name }, { h: "Registros", cell: (h) => Object.entries(h.counts).map(([k, v]) => `${k}: ${v}`).join(" · ") }, { h: "Erros", cell: (h) => h.errors.length, right: true }, { h: "Situação", cell: (h) => <StatusBadge s={h.status === "concluida" ? "concluída" : h.status} /> }]} onRow={(h) => p(to("/admin/importacao/:id", { id: h.id }))} empty={<p className="text-sm text-slate-500">Nenhuma carga ainda.</p>} /></Card>
-    </>
-  );
-}
-
-function N08() {
-  const ctx = useCtx();
-  const { id } = useParams();
-  const act = useAct();
-  const [exp, setExp] = useState<Record<string, string>>({});
-  const h = ctx.db.hcontrol.find((x) => x.id === id);
-  const s = id ? staged.get(id) : undefined;
-  if (!h) return <Empty text="Carga não encontrada." action={<LinkBtn to={p("/admin/importacao")}>Voltar</LinkBtn>} />;
-  const diffs = Object.entries(exp).filter(([, v]) => v !== "").map(([k, v]) => ({ k, esperado: Number(v), lido: h.counts[k] ?? 0 })).filter((d) => d.esperado !== d.lido);
-  const canConfirm = h.status === "previa" && !!s && h.errors.length === 0 && diffs.length === 0;
-  const confirm = () => act((db) => {
-    const st = staged.get(h.id)!;
-    const cid = h.companyId;
-    for (const r of st.products) db.products.push({ id: nextId(db, "prod"), code: r[0], name: r[1], unit: "UN", recordType: r[2] as "P" | "C", klass: (r[3] as "equipamento" | "material" | "kit") || "equipamento", requiresSerial: (r[4] ?? "").toUpperCase() === "S", requiresIccid: false, warrantyMonths: Number(r[6]) || 0, ncm: r[5], active: true, version: 1, kitComponents: [] });
-    for (const r of st.customers) db.customers.push({ id: nextId(db, "cli"), name: r[0], document: r[1], stateReg: r[2] ?? "", taxpayer: (r[3] ?? "").toUpperCase() === "S", city: r[4] ?? "", uf: (r[5] ?? "").toUpperCase(), companyIds: [cid], origin: "manual", active: true });
-    for (const r of st.serials) {
-      const prod = db.products.find((x) => x.code === r[1])!;
-      const loc = db.locations.find((l) => l.companyId === cid && l.name === r[2])!;
-      const price = r[3] ? Number(r[3].replace(",", ".")) : null;
-      const sid = nextId(db, "ser");
-      db.serials.push({ id: sid, serial: normalizeCode(r[0]), productId: prod.id, ownerCompanyId: cid, locationId: loc.id, custody: loc.name, commercial: "disponivel", technical: "bom", cost: price, purchasePrice: price, allocatedCost: 0, assignedCost: 0, costStatus: "definitivo", createdAt: nowIso() });
-      postMovement(db, { companyId: cid, productId: prod.id, serialId: sid, qty: 1, kind: "abertura", fromLocationId: null, toLocationId: loc.id, refType: "hcontrol", refId: h.id, idempotencyKey: `abertura:${h.id}:${r[0]}`, by: ctx.user.id });
-    }
-    st.balances.forEach((r, i) => {
-      const prod = db.products.find((x) => x.code === r[0])!;
-      const loc = db.locations.find((l) => l.companyId === cid && l.name === r[1])!;
-      postMovement(db, { companyId: cid, productId: prod.id, qty: Number(r[2]), kind: "abertura", fromLocationId: null, toLocationId: loc.id, refType: "hcontrol", refId: h.id, idempotencyKey: `abertura-saldo:${h.id}:${i}`, by: ctx.user.id });
-    });
-    const rec = db.hcontrol.find((x) => x.id === h.id)!;
-    rec.status = "concluida";
-    audit(db, ctx.user.id, "hcontrol.carga", h.id, cid, JSON.stringify(h.counts));
-  }, { ok: "Carga concluída.", go: p("/admin/importacao") });
-  return (
-    <>
-      <PageHeader code="N08" title="Conferir importação" subtitle={<StatusBadge s={h.status === "concluida" ? "concluída" : h.status} />} />
-      <Card title="Contagens lidas × totais do H-Control">
-        <DataTable rows={Object.entries(h.counts)} cols={[{ h: "Arquivo", cell: ([k]) => k }, { h: "Lido", cell: ([, v]) => v, right: true }, { h: "Total no H-Control", cell: ([k]) => <Input type="number" min={0} className="w-28 text-right" value={exp[k] ?? ""} onChange={(e) => setExp({ ...exp, [k]: e.target.value })} disabled={h.status !== "previa"} />, right: true }]} />
-        {diffs.length > 0 && <p className="mt-2 text-sm text-red-700" role="alert">Divergência com o H-Control: {diffs.map((d) => `${d.k} (esperado ${d.esperado}, lido ${d.lido})`).join("; ")}.</p>}
-      </Card>
-      <Card title={`Erros por linha (${h.errors.length})`} className="mt-3"><DataTable rows={h.errors} cols={[{ h: "Arquivo", cell: (e) => e.file }, { h: "Linha", cell: (e) => e.line, right: true }, { h: "Erro", cell: (e) => e.message }]} empty={<p className="text-sm text-emerald-700">Nenhum erro.</p>} /></Card>
-      {h.status === "previa" && !s && <p className="mt-3 text-sm text-amber-800">Os dados desta prévia saíram da memória (página recarregada). Descarte e envie os arquivos de novo.</p>}
-      <div className="mt-4 flex gap-2">
-        <ConfirmButton variant="primary" label="Confirmar carga" message="Confirmar grava produtos, clientes, séries e saldos de abertura. Só faça com o H-Control encerrado." disabled={!canConfirm || ctx.readOnly} onConfirm={confirm} />
-        <ConfirmButton label="Descartar" variant="secondary" message="Descartar esta prévia? Nada foi gravado." disabled={h.status !== "previa"} onConfirm={() => act((db) => { db.hcontrol.find((x) => x.id === h.id)!.status = "descartada"; staged.delete(h.id); }, { ok: "Prévia descartada.", go: p("/admin/importacao") })} />
-        <LinkBtn to={p("/admin/importacao")}>Voltar</LinkBtn>
-      </div>
-    </>
-  );
-}
-
-// ---- N09 / N10 ----
+// ---- N09 ----
 function N09() {
   const ctx = useCtx();
   const [user, setUser] = useState("");
@@ -341,35 +205,4 @@ function N09() {
     </>
   );
 }
-function N10() {
-  const ctx = useCtx();
-  return (
-    <>
-      <PageHeader code="N10" title="Exportações" subtitle="Registro de relatórios e arquivos baixados. Somente consulta." />
-      <DataTable rows={ctx.db.exports.slice().reverse()} cols={[{ h: "Quando", cell: (e) => dt(e.at) }, { h: "Quem", cell: (e) => ctx.db.profiles.find((x) => x.id === e.by)?.name ?? e.by }, { h: "Empresa", cell: (e) => ctx.db.companies.find((c) => c.id === e.companyId)?.name ?? "Grupo" }, { h: "Relatório", cell: (e) => e.screen }, { h: "Formato", cell: (e) => e.format }, { h: "Linhas", cell: (e) => e.rows, right: true }]} empty={<Empty text="Nenhuma exportação feita ainda." />} />
-    </>
-  );
-}
-
-// ---- N11 ----
-function N11() {
-  const ctx = useCtx();
-  const act = useAct();
-  const [f, setF] = useState({ ...ctx.db.params });
-  return (
-    <>
-      <PageHeader code="N11" title="Parâmetros" subtitle="Mudanças são versionadas na auditoria. Regras fiscais só pelo editor de tributação (C13)." />
-      <Card>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Transferência dentro da mesma empresa exige nota?"><Select value={f.transferSameCompanyNeedsInvoice ? "s" : "n"} onChange={(e) => setF({ ...f, transferSameCompanyNeedsInvoice: e.target.value === "s" })}><option value="s">Sim (padrão assumido)</option><option value="n">Não</option></Select></Field>
-          <Field label="Custo de kit inclui montagem?"><Select value={f.kitCostIncludesAssembly ? "s" : "n"} onChange={(e) => setF({ ...f, kitCostIncludesAssembly: e.target.value === "s" })}><option value="n">Não (padrão assumido: soma só os componentes)</option><option value="s">Sim</option></Select></Field>
-          <Field label="Prazo de trânsito (dias) antes do aviso"><Input type="number" min={1} value={f.transitDays} onChange={(e) => setF({ ...f, transitDays: Number(e.target.value) })} /></Field>
-        </div>
-        <p className="mt-2 text-xs text-slate-500">Numeração das notas e textos de e-mail: a numeração vem do provedor de NF-e (simulado hoje, sequência por empresa); os textos de e-mail entram quando o envio real existir.</p>
-        <div className="mt-4"><Btn onClick={() => act((db) => { db.params = { ...f }; audit(db, ctx.user.id, "parametros.salvos", "params", undefined, JSON.stringify(f)); }, { ok: "Salvo" })}>Salvar</Btn></div>
-      </Card>
-    </>
-  );
-}
-
-export const screens: Record<string, ComponentType> = { N01, N02, N03, N04, N05, N06, N07, N08, N09, N10, N11 };
+export const screens: Record<string, ComponentType> = { N01, N02, N03, N04, N05, N06, N09 };

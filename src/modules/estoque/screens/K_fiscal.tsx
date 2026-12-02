@@ -4,7 +4,7 @@ import {
   Badge, Btn, Card, ConfirmButton, DataTable, Empty, Field, Input, KV, LinkBtn, PageHeader, Select, SIMULATED_BANNER, StatusBadge, Textarea, useAct, useToast,
 } from "../components/ui";
 import { audit } from "../domain/core";
-import { SIMULATED_LABEL, createInvoiceDraft, inutilize, invoiceEvent, invoiceXml, previewTaxes, transmitInvoice, suggestTaxType } from "../domain/fiscal";
+import { SIMULATED_LABEL, createInvoiceDraft, invoiceEvent, invoiceXml, previewTaxes, transmitInvoice, suggestTaxType } from "../domain/fiscal";
 import { sendTransfer } from "../domain/logistics";
 import { cancelOutboundAfterInvoiceCancel, requestOutboundInvoice, transmitOutboundInvoice } from "../domain/sales";
 import type { Db, Invoice } from "../domain/types";
@@ -36,7 +36,7 @@ function K01() {
   };
   return (
     <>
-      <PageHeader code="K01" title="Notas fiscais" subtitle="Todas as notas, sempre visíveis e filtráveis por situação (RN-019)." actions={<><Btn variant="secondary" onClick={batch} disabled={!ctx.can("fiscal", "exportar")}>Baixar XML em lote</Btn><LinkBtn to={p("/fiscal/inutilizacao")}>Inutilizar</LinkBtn>{!ctx.readOnly && ctx.can("fiscal", "criar") && <LinkBtn variant="primary" to={p("/fiscal/notas/emitir")}>Emitir nota</LinkBtn>}</>} />
+      <PageHeader code="K01" title="Notas fiscais" subtitle="Todas as notas, sempre visíveis e filtráveis por situação (RN-019)." actions={<><Btn variant="secondary" onClick={batch} disabled={!ctx.can("fiscal", "exportar")}>Baixar XML em lote</Btn>{!ctx.readOnly && ctx.can("fiscal", "criar") && <LinkBtn variant="primary" to={p("/fiscal/notas/emitir")}>Emitir nota</LinkBtn>}</>} />
       {SIMULATED_BANNER}
       <div className="mb-3 flex flex-wrap gap-2">
         <Select className="max-w-52" value={st} onChange={(e) => setSt(e.target.value)}><option value="">Todas as situações</option><option value="erro">Com erro ou não transmitidas</option>{["rascunho", "autorizada", "cancelada", "inutilizada", "com_erro", "nao_transmitida", "em_transmissao"].map((s) => <option key={s}>{s}</option>)}</Select>
@@ -161,7 +161,7 @@ function K03() {
         <Btn variant="secondary" onClick={() => window.print()}>Baixar PDF (DANFE simulado)</Btn>
         <ConfirmButton variant="secondary" label="Reenviar por e-mail" message="Reenviar a nota por e-mail ao destinatário? (simulado: nenhum e-mail é enviado)" onConfirm={() => toast.ok("E-mail simulado: nenhuma mensagem foi enviada.")} />
         {(inv.status === "com_erro" || inv.status === "nao_transmitida") && <Btn onClick={retry}>Reenviar transmissão</Btn>}
-        {ctx.seeCost && <LinkBtn to={p("/gestao/margem")}>Ver margem</LinkBtn>}
+        
         {inv.status === "autorizada" && <LinkBtn to={p(to("/fiscal/notas/:id/evento", { id: inv.id }))}>Cancelar ou carta de correção</LinkBtn>}
         {ob ? <LinkBtn to={p(to("/estoque/saidas/:id", { id: ob.id }))}>Voltar</LinkBtn> : <LinkBtn to={p("/fiscal/notas")}>Voltar</LinkBtn>}</>} />
       <div className="mb-3 rounded-md border-2 border-amber-400 bg-amber-50 px-3 py-2 text-center text-sm font-bold text-amber-900">{SIMULATED_LABEL.toUpperCase()}</div>
@@ -201,26 +201,4 @@ function K04() {
   );
 }
 
-// ---- K05 ----
-function K05() {
-  const ctx = useCtx();
-  const act = useAct();
-  const nav = useNavigate();
-  const [f, setF] = useState({ series: "1", from: "", to: "", reason: "" });
-  return (
-    <>
-      <PageHeader code="K05" title="Inutilização" subtitle="Só números não usados. Justificativa obrigatória." />
-      <Card>
-        <div className="grid gap-3 sm:grid-cols-4">
-          <Field label="Série"><Input value={f.series} onChange={(e) => setF({ ...f, series: e.target.value })} /></Field>
-          <Field label="Número inicial"><Input type="number" min={1} value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
-          <Field label="Número final"><Input type="number" min={1} value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>
-        </div>
-        <Field label="Justificativa" className="mt-3"><Textarea rows={2} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>
-        <div className="mt-4 flex gap-2"><Btn disabled={ctx.readOnly || !ctx.company} onClick={() => act((db) => inutilize(db, ctx.company!.id, Number(f.from), Number(f.to), f.reason, ctx.user.id), { ok: "Faixa inutilizada (simulado).", go: p("/fiscal/notas") })}>Inutilizar</Btn><Btn variant="secondary" onClick={() => nav(p("/fiscal/notas"))}>Cancelar</Btn></div>
-      </Card>
-    </>
-  );
-}
-
-export const screens: Record<string, ComponentType> = { K01, K02, K03, K04, K05 };
+export const screens: Record<string, ComponentType> = { K01, K02, K03, K04 };

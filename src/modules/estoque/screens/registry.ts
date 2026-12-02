@@ -1,4 +1,5 @@
-// Mapa das 124 telas (Especificação v1.2). Contrato de navegação: códigos e rotas.
+// Mapa das 114 telas (124 da Especificação v1.2 menos 10 retiradas pelo cliente: I07, K05, L01 a L03, M03, N07, N08, N10, N11)
+// Antes: mapa das 124 telas (Especificação v1.2). Contrato de navegação: códigos e rotas.
 import type { Area } from "../domain/types";
 
 export interface ScreenDef {
@@ -103,7 +104,6 @@ export const SCREENS: ScreenDef[] = [
   S("I04", "Novo comodato", "/comercial/contratos/novo", "operacoes"),
   S("I05", "Detalhe do contrato", "/comercial/contratos/:id", "operacoes"),
   S("I06", "Retorno de comodato", "/comercial/contratos/:id/retorno", "operacoes"),
-  S("I07", "Relatório de comodato", "/comercial/relatorios/comodato", "operacoes", { menu: "Comercial" }),
   // J. Operação
   S("J01", "Ordens de serviço", "/os", "operacoes", { menu: "Operação" }),
   S("J02", "Nova OS", "/os/nova", "operacoes"),
@@ -133,15 +133,9 @@ export const SCREENS: ScreenDef[] = [
   S("K02", "Emitir nota", "/fiscal/notas/emitir", "fiscal"),
   S("K03", "Detalhe da nota", "/fiscal/notas/:id", "fiscal"),
   S("K04", "Cancelar ou corrigir nota", "/fiscal/notas/:id/evento", "fiscal"),
-  S("K05", "Inutilização", "/fiscal/inutilizacao", "fiscal", { menu: "Fiscal" }),
-  // L. Gestão
-  S("L01", "Custo, depreciação e payback", "/gestao/custos", "financeiro", { menu: "Gestão" }),
-  S("L02", "Detalhe de custo", "/gestao/custos/:id", "financeiro"),
-  S("L03", "Margem por venda", "/gestao/margem", "financeiro", { menu: "Gestão", adminOnly: true }),
   // M. Integrações
   S("M01", "Painel de integrações", "/integracoes", "geral", { adminOnly: true, menu: "Integrações" }),
   S("M02", "Configurar integração", "/integracoes/:id", "geral", { adminOnly: true }),
-  S("M03", "Fila de eventos", "/integracoes/fila", "geral", { adminOnly: true, menu: "Integrações" }),
   // N. Administração
   S("N01", "Usuários", "/admin/usuarios", "geral", { adminOnly: true, menu: "Administração" }),
   S("N02", "Criar ou editar usuário", ["/admin/usuarios/novo", "/admin/usuarios/:id"], "geral", { adminOnly: true }),
@@ -149,15 +143,11 @@ export const SCREENS: ScreenDef[] = [
   S("N04", "Editar área", "/admin/areas/:id", "geral", { adminOnly: true }),
   S("N05", "Empresas", "/admin/empresas", "geral", { adminOnly: true, menu: "Administração" }),
   S("N06", "Editar empresa", "/admin/empresas/:id", "geral", { adminOnly: true }),
-  S("N07", "Importar dados do H-Control", "/admin/importacao", "geral", { adminOnly: true, menu: "Administração" }),
-  S("N08", "Conferir importação", "/admin/importacao/:id", "geral", { adminOnly: true }),
   S("N09", "Auditoria", "/admin/auditoria", "auditoria", { adminOnly: true, menu: "Administração" }),
-  S("N10", "Exportações", "/admin/exportacoes", "auditoria", { adminOnly: true, menu: "Administração" }),
-  S("N11", "Parâmetros", "/admin/parametros", "geral", { adminOnly: true, menu: "Administração" }),
 ];
 
 export const MENU_ORDER = [
-  "Início", "Cadastros", "Compras e importação", "Estoque", "Comercial", "Operação", "Fiscal", "Gestão", "Integrações", "Administração",
+  "Início", "Cadastros", "Compras e importação", "Estoque", "Comercial", "Operação", "Fiscal", "Integrações", "Administração",
 ];
 
 export const byCode = (code: string) => SCREENS.find((s) => s.code === code)!;

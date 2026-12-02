@@ -250,7 +250,7 @@ export function DataTable<T>({ rows, cols, onRow, empty, keyOf }: { rows: T[]; c
   );
 }
 
-/** Exportar Excel/CSV com registro em N10. */
+/** Exportar Excel/CSV com registro na auditoria. */
 export function ExportBar<T>({ name, rows, cols }: { name: string; rows: T[]; cols: Col<T>[] }) {
   const ctx = useCtx();
   const act = useAct();

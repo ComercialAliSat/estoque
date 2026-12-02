@@ -28,14 +28,14 @@ export function emptyDb(): Db {
 
 export const DECISION_POINTS: Omit<DecisionPoint, "decided">[] = [
   { id: "dp_financeira", title: "Regras de venda por financeira parceira", assumed: "Tipo de tributação próprio, escolhido no editor C13.", screen: "/app/cadastros/tributacao" },
-  { id: "dp_transf", title: "Transferência dentro da mesma empresa exige nota?", assumed: "Sim (mais seguro).", screen: "/app/admin/parametros" },
-  { id: "dp_kit", title: "Custo de kit inclui montagem?", assumed: "Não: soma só os componentes.", screen: "/app/admin/parametros" },
+  { id: "dp_transf", title: "Transferência dentro da mesma empresa exige nota?", assumed: "Sim (mais seguro).", screen: "/app/pendencias/decisoes" },
+  { id: "dp_kit", title: "Custo de kit inclui montagem?", assumed: "Não: soma só os componentes.", screen: "/app/pendencias/decisoes" },
   { id: "dp_cambio", title: "Câmbio da compra em moeda estrangeira", assumed: "Câmbio informado na invoice (D06), guardado por lote.", screen: "/app/importacoes" },
   { id: "dp_etiqueta", title: "Modelo da impressora de etiquetas", assumed: "Impressão do navegador, etiqueta genérica.", screen: "/app/estoque/etiquetas" },
   { id: "dp_convite", title: "Validade do convite/link de senha", assumed: "24 horas.", screen: "/senha/definir" },
   { id: "dp_argos", title: "Ligação com o Argos", assumed: "Desligada; implementação simulada.", screen: "/app/integracoes" },
   { id: "dp_nfe", title: "Provedor de NF-e e Correios", assumed: "Provedor simulado; notas marcadas 'SIMULADA, sem valor fiscal'.", screen: "/app/admin/empresas" },
-  { id: "dp_saida_sem_nota", title: "Saída sem nota na mesma empresa", assumed: "Exige nota (parâmetro em N11).", screen: "/app/admin/parametros" },
+  { id: "dp_saida_sem_nota", title: "Saída sem nota na mesma empresa", assumed: "Exige nota (parâmetro).", screen: "/app/pendencias/decisoes" },
 ];
 
 export function nfeKey(n: number) {
@@ -190,7 +190,7 @@ export function createSeedDb(): Db {
   ]);
   createLink(db, TRAXOR, { serial: "TRK0001", iccid: "8955010000000000001", platform: "Plataforma Demo", externalId: "PLAT-1001", plate: "ABC1D23", customerId: "c_1" }, ADMIN);
 
-  // Evento de integração com erro para a fila (M03)
+  // Evento de integração com erro para a fila (M01)
   db.events.push({ id: nextId(db, "evt"), system: "crm", type: "opportunity.won", idempotencyKey: "crm-evt-demo-1", payload: { opportunityId: "OPP-1" }, status: "erro", attempts: 1, error: "Séries não informadas na oportunidade.", at: nowIso() });
 
   // Para navegar de manhã: pedido aguardando aprovação, transferência revisada, chamado de assistência, ordem de kit e inventário.
@@ -205,6 +205,6 @@ export function createSeedDb(): Db {
   db.events.push({ id: nextId(db, "evt"), system: "crm", type: "opportunity.won", idempotencyKey: "crm-evt-demo-2", payload: { opportunityId: "OPP-2", customerId: "c_2", value: 1500, items: [{ productId: "p_cam", qty: 2 }] }, status: "recebido", attempts: 0, at: nowIso() });
 
   db.decisions = DECISION_POINTS.map((d) => ({ ...d, decided: false }));
-  // O rateio da importação fica aberto de propósito: custo provisório visível em E08/L03.
+  // O rateio da importação fica aberto de propósito: custo provisório visível em E08/I05.
   return db;
 }

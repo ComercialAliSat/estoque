@@ -1,20 +1,23 @@
 import { useEffect, useState, type ComponentType } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  Badge, Btn, Card, ConfirmButton, DataTable, Empty, ExportBar, Field, Input, KV, LinkBtn, PageHeader, ReadOnlyBanner, Select, StatusBadge, Textarea,
+  Badge, Btn, Card, ConfirmButton, DataTable, Empty, Field, Input, KV, LinkBtn, PageHeader, ReadOnlyBanner, Select, StatusBadge, Textarea,
   useAct, useToast, type Col,
 } from "../components/ui";
 import { audit, findSerial, normalizeCode } from "../domain/core";
 import { getCrm } from "../integrations/crm";
-import { paybackMonths } from "../domain/costing";
+import { depreciation, paybackMonths } from "../domain/costing";
 import { createContract, registerComodatoReturn } from "../domain/logistics";
 import { addOutboundSerial, createOutbound, eligibilityProblem, releaseReservation } from "../domain/sales";
-import type { Contract, Db } from "../domain/types";
+import type { Db } from "../domain/types";
 import { brl } from "../format";
 import { dbIO } from "../data/store";
 import { p, to } from "../routes";
 import { useCtx } from "../session";
 
+const LIFE_KEY = "estoque.gestao.vida_util_meses";
+const loadLife = () => { try { return localStorage.getItem(LIFE_KEY) ?? ""; } catch { return ""; } };
+const monthsBetween = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / (30.44 * 86400000)));
 const custName = (db: Db, id?: string) => db.customers.find((c) => c.id === id)?.name ?? "—";
 
 // ---- I01 ----
@@ -179,17 +182,38 @@ function I05() {
   const { id } = useParams();
   const act = useAct();
   const c = ctx.db.contracts.find((x) => x.id === id && ctx.companyIds.includes(x.companyId));
+  const [life, setLife] = useState(loadLife());
+  const setL = (v: string) => { setLife(v); try { localStorage.setItem(LIFE_KEY, v); } catch { /* ignora */ } };
   if (!c) return <Empty text="Contrato não encontrado." action={<LinkBtn to={p("/comercial/contratos")}>Voltar</LinkBtn>} />;
   const pending = c.serials.filter((s) => !c.returned.includes(s));
   const outs = ctx.db.outbounds.filter((o) => o.contractId === c.id);
   const wos = ctx.db.workOrders.filter((o) => o.contractId === c.id);
+  const fee = c.monthlyFee / Math.max(1, c.serials.length);
   return (
     <>
       <PageHeader code="I05" title={`Contrato ${c.number}`} subtitle={<><StatusBadge s={c.status} /> · {custName(ctx.db, c.customerId)}</>} actions={<>
         <LinkBtn to={p(to("/comercial/contratos/:id/retorno", { id: c.id }))}>Registrar retorno</LinkBtn><LinkBtn to={p("/os/nova")}>Nova OS</LinkBtn>
         {c.status === "ativo" && <ConfirmButton label="Encerrar contrato" message={pending.length ? `Há ${pending.length} equipamento(s) sem retorno. Sem retorno, o comodato vira venda ou nota de perda, com decisão registrada. Encerrar mesmo assim?` : "Encerrar o contrato?"} disabled={ctx.readOnly} onConfirm={() => act((db) => { db.contracts.find((x) => x.id === c.id)!.status = "encerrado"; audit(db, ctx.user.id, "contrato.encerrado", c.id, c.companyId, pending.length ? `${pending.length} sem retorno` : ""); }, { ok: "Contrato encerrado." })} />}</>} />
       <Card><KV items={[["Vigência", `${c.start} a ${c.end}`], ["Mensalidade (tipo M)", brl(c.monthlyFee)], ["Equipamentos", c.serials.length], ["Sem retorno", pending.length]]} /></Card>
-      <Card title="Equipamentos" className="mt-3"><DataTable rows={c.serials} cols={[{ h: "Série", cell: (s) => s }, { h: "Retorno", cell: (s) => (c.returned.includes(s) ? <Badge tone="green">devolvido</Badge> : <Badge tone="amber">com o cliente</Badge>) }]} onRow={(s) => p(to("/estoque/equipamentos/:id", { id: findSerial(ctx.db, s)?.id ?? "" }))} /></Card>
+      <Card title="Equipamentos" className="mt-3">
+        {ctx.seeCost && (
+          <div className="mb-3 flex flex-wrap items-end gap-3">
+            <Field label="Vida útil para depreciação (meses), validar com o contador"><Input type="number" min={1} className="w-56" value={life} onChange={(e) => setL(e.target.value)} placeholder="informe o valor validado" /></Field>
+            <p className="max-w-md text-xs text-slate-500">Depreciação linear simples (custo ÷ vida útil × meses de uso). Receita mensal = mensalidade do contrato dividida igualmente entre os equipamentos (ponto a validar). Nenhuma taxa é assumida.</p>
+          </div>
+        )}
+        <DataTable rows={c.serials} cols={[
+          { h: "Série", cell: (s) => s },
+          { h: "Retorno", cell: (s) => (c.returned.includes(s) ? <Badge tone="green">devolvido</Badge> : <Badge tone="amber">com o cliente</Badge>) },
+          ...(ctx.seeCost ? ([
+            { h: "Custo de compra", cell: (s: string) => brl(findSerial(ctx.db, s)?.cost), right: true },
+            { h: "Situação do custo", cell: (s: string) => { const x = findSerial(ctx.db, s); return x ? <StatusBadge s={x.costStatus} /> : "—"; } },
+            { h: "Depreciação acumulada", cell: (s: string) => { const x = findSerial(ctx.db, s); return !x || !(Number(life) > 0) ? "informe a vida útil" : brl(depreciation(x.cost ?? 0, Number(life), monthsBetween(x.createdAt))); }, right: true },
+            { h: "Receita mensal", cell: () => brl(fee), right: true },
+            { h: "Payback (meses)", cell: (s: string) => paybackMonths(findSerial(ctx.db, s)?.cost ?? 0, fee) ?? "—", right: true },
+          ] as Col<string>[]) : []),
+        ]} onRow={(s) => p(to("/estoque/equipamentos/:id", { id: findSerial(ctx.db, s)?.id ?? "" }))} />
+      </Card>
       <Card title="Notas e OS" className="mt-3"><div className="flex flex-wrap gap-2">{outs.filter((o) => o.invoiceId).map((o) => <LinkBtn key={o.id} to={p(to("/fiscal/notas/:id", { id: o.invoiceId! }))}>Nota {o.number}</LinkBtn>)}{wos.map((o) => <LinkBtn key={o.id} to={p(to("/os/:id", { id: o.id }))}>{o.number}</LinkBtn>)}{outs.length + wos.length === 0 && <span className="text-sm text-slate-500">Nada vinculado ainda.</span>}</div></Card>
     </>
   );
@@ -230,27 +254,4 @@ function I06() {
   );
 }
 
-// ---- I07 ----
-function I07() {
-  const ctx = useCtx();
-  const [cust, setCust] = useState("");
-  const rows = ctx.db.contracts.filter((c) => ctx.companyIds.includes(c.companyId) && (!cust || c.customerId === cust)).flatMap((c) => c.serials.map((s) => ({ c, s })));
-  const cols: Col<{ c: Contract; s: string }>[] = [
-    { h: "Cliente", cell: (r) => custName(ctx.db, r.c.customerId), export: (r) => custName(ctx.db, r.c.customerId) },
-    { h: "Contrato", cell: (r) => r.c.number, export: (r) => r.c.number },
-    { h: "Equipamento", cell: (r) => r.s, export: (r) => r.s },
-    { h: "Situação", cell: (r) => (r.c.returned.includes(r.s) ? "devolvido" : "com o cliente"), export: (r) => (r.c.returned.includes(r.s) ? "devolvido" : "com o cliente") },
-    { h: "Mensalidade do contrato", cell: (r) => brl(r.c.monthlyFee), right: true, export: (r) => r.c.monthlyFee },
-    ...(ctx.seeCost ? [{ h: "Payback (meses, por equipamento)", cell: (r: { c: Contract; s: string }) => paybackMonths(findSerial(ctx.db, r.s)?.cost ?? 0, r.c.monthlyFee / Math.max(1, r.c.serials.length)) ?? "—", right: true, export: (r: { c: Contract; s: string }) => paybackMonths(findSerial(ctx.db, r.s)?.cost ?? 0, r.c.monthlyFee / Math.max(1, r.c.serials.length)) ?? "" }] : []),
-  ];
-  return (
-    <>
-      <PageHeader code="I07" title="Relatório de comodato" actions={<ExportBar name="comodato" rows={rows} cols={cols} />} />
-      <div className="mb-3"><Select className="max-w-64" value={cust} onChange={(e) => setCust(e.target.value)}><option value="">Todos os clientes</option>{ctx.db.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></div>
-      <DataTable rows={rows} cols={cols} onRow={(r) => p(to("/comercial/contratos/:id", { id: r.c.id }))} empty={<Empty text="Sem comodatos para mostrar." />} />
-      <p className="mt-2 text-xs text-slate-500">Payback aqui divide a mensalidade igualmente entre os equipamentos do contrato (simplificação, ponto a validar).</p>
-    </>
-  );
-}
-
-export const screens: Record<string, ComponentType> = { I01, I02, I03, I04, I05, I06, I07 };
+export const screens: Record<string, ComponentType> = { I01, I02, I03, I04, I05, I06 };

@@ -73,10 +73,10 @@ const paths = [
   "/cadastros/fornecedores", "/cadastros/fornecedores/novo", "/cadastros/locais", "/cadastros/locais/novo", "/cadastros/tributacao", "/cadastros/tributacao/novo", "/cadastros/tributacao/produtos", "/cadastros/servicos",
   "/compras/pedidos", "/compras/pedidos/novo", "/compras/aprovacoes", "/importacoes", "/importacoes/novo", "/estoque/entradas/nova", "/codigos-mae", "/codigos-mae/novo", "/leitura", "/estoque/etiquetas",
   "/estoque/saidas", "/estoque/devolucoes", "/estoque/devolucoes/nova", "/estoque/transferencias", "/estoque/transferencias/nova", "/estoque/transferencias/transito", "/estoque/perdas",
-  "/estoque/posicao", "/estoque/inventarios", "/estoque/relatorios", "/comercial/reservas", "/comercial/contratos", "/comercial/contratos/novo", "/comercial/relatorios/comodato",
+  "/estoque/posicao", "/estoque/inventarios", "/estoque/relatorios", "/comercial/reservas", "/comercial/contratos", "/comercial/contratos/novo",
   "/os", "/os/nova", "/assistencia", "/assistencia/novo", "/operacao/kits", "/operacao/kits/nova", "/operacao/chips", "/operacao/chips/novo", "/operacao/plataformas", "/operacao/plataformas/vinculo",
-  "/fiscal/notas", "/fiscal/notas/emitir", "/fiscal/inutilizacao", "/gestao/custos", "/gestao/margem", "/integracoes", "/integracoes/fila", "/integracoes/crm",
-  "/admin/configuracao-inicial", "/admin/usuarios", "/admin/usuarios/novo", "/admin/areas", "/admin/empresas", "/admin/importacao", "/admin/auditoria", "/admin/exportacoes", "/admin/parametros", "/perfil", "/empresa", "/boas-vindas", "/sem-acesso",
+  "/fiscal/notas", "/fiscal/notas/emitir", "/integracoes", "/integracoes/crm",
+  "/admin/configuracao-inicial", "/admin/usuarios", "/admin/usuarios/novo", "/admin/areas", "/admin/empresas", "/admin/auditoria", "/perfil", "/empresa", "/boas-vindas", "/sem-acesso",
 ];
 for (const p of paths) {
   const before = errors.length;
