@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { GROUP, useCtx } from "../modules/estoque/session";
 import { MENU_ORDER, SCREENS } from "../modules/estoque/screens/registry";
 import { BASE, p } from "../modules/estoque/routes";
@@ -13,29 +14,55 @@ export function Layout() {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(true);
   const pend = pendingCount(ctx.db, ctx.isAdmin, ctx.user.id);
+  const { pathname } = useLocation();
+  const groups = MENU_ORDER.map((group) => ({
+    group,
+    items: SCREENS.filter((s) => s.menu === group && (!s.adminOnly || ctx.isAdmin) && (s.area === "geral" || ctx.can(s.area, "ver"))),
+  })).filter((g) => g.items.length > 0);
+  const activeGroup = groups.find((g) => g.items.some((s) => { const base = p(s.paths[0]); return s.paths[0] === "" ? pathname === base || pathname === `${base}/` : pathname === base || pathname.startsWith(`${base}/`); }))?.group ?? null;
+  const [openGroup, setOpenGroup] = useState<string | null>(activeGroup);
+  useEffect(() => { if (activeGroup) setOpenGroup(activeGroup); }, [activeGroup]);
   const mine = ctx.db.companies.filter((c) => ctx.user.companyIds.includes(c.id));
 
   return (
     <div className="flex min-h-screen">
       <aside className={`${open ? "w-60" : "w-0 overflow-hidden"} shrink-0 border-r border-slate-200 bg-slate-900 text-slate-100 transition-all`}>
         <div className="px-4 py-4 text-sm font-semibold">Gestão Integrada<br /><span className="text-xs font-normal text-slate-400">Ali Sat · Estoque</span></div>
-        <nav className="space-y-3 px-2 pb-6 text-sm">
-          {MENU_ORDER.map((group) => {
-            const items = SCREENS.filter((s) => s.menu === group && (!s.adminOnly || ctx.isAdmin) && (s.area === "geral" || ctx.can(s.area, "ver")));
-            if (items.length === 0) return null;
+        <nav className="space-y-1 px-2 pb-6 text-sm" aria-label="Menu principal">
+          {groups.map(({ group, items }) => {
+            const isOpen = openGroup === group;
+            const panelId = `menu-${group.replace(/\W+/g, "-")}`;
             return (
               <div key={group}>
-                <div className="px-2 pb-1 text-[11px] uppercase tracking-wider text-slate-400">{group}</div>
-                {items.map((s) => (
-                  <NavLink
-                    key={s.code}
-                    end={s.paths[0] === ""}
-                    to={p(s.paths[0])}
-                    className={({ isActive }) => `block rounded px-2 py-1.5 ${isActive ? "bg-sky-700 text-white" : "text-slate-200 hover:bg-slate-800"}`}
-                  >
-                    {s.title}
-                  </NavLink>
-                ))}
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  aria-controls={panelId}
+                  onClick={() => setOpenGroup(isOpen ? null : group)}
+                  className={`flex w-full items-center justify-between rounded px-2 py-2 text-left text-[13px] font-medium uppercase tracking-wide hover:bg-slate-800 ${isOpen ? "text-white" : "text-slate-300"}`}
+                >
+                  {group}
+                  <span aria-hidden className={`text-xs transition-transform duration-300 ${isOpen ? "rotate-90" : ""}`}>▸</span>
+                </button>
+                <div
+                  id={panelId}
+                  className={`grid transition-[grid-template-rows,opacity] duration-300 ease-in-out ${isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+                >
+                  <div className="overflow-hidden" inert={!isOpen}>
+                    <div className="ml-2 border-l border-slate-700 py-1 pl-2">
+                      {items.map((s) => (
+                        <NavLink
+                          key={s.code}
+                          end={s.paths[0] === ""}
+                          to={p(s.paths[0])}
+                          className={({ isActive }) => `block rounded px-2 py-1.5 ${isActive ? "bg-sky-700 text-white" : "text-slate-200 hover:bg-slate-800"}`}
+                        >
+                          {s.title}
+                        </NavLink>
+                      ))}
+                    </div>
+                  </div>
+                </div>
               </div>
             );
           })}
