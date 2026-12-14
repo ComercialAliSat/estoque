@@ -120,7 +120,7 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- Auditoria é somente de acréscimo.
-create or replace function public.est_block_mutation() returns trigger language plpgsql as $$
+create or replace function public.est_block_mutation() returns trigger language plpgsql set search_path = public as $$
 begin
   raise exception 'Tabela imutável (%): correção só por estorno ou ajuste.', tg_table_name;
 end $$;

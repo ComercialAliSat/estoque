@@ -10,3 +10,4 @@ Nada travou a ponto de pular uma tela. Pendências que dependem de decisão, ace
 - 2026-11-08 · Regras fiscais e de depreciação: tipos de tributação de exemplo com alíquota zero; depreciação e prazo de cancelamento a validar com contador e Fiscal.
 - 2026-11-08 · Layout real do H-Control desconhecido: N07 e N08 usam CSV com colunas definidas no sistema.
 - 2026-11-08 · Dados reais de empresa (CNPJ, IE, UF de origem, endereços): placeholders; UF de origem assumida RS para sugerir tributação.
+- 2026-12-14 · Banco criado e migrações 0001 a 0008 aplicadas. Falta: adaptador de dados e login no Supabase; proteger as colunas de custo (est_serials, est_inbound_lots, est_inbound_scans) contra leitura direta.

@@ -45,9 +45,13 @@ Migrations numeradas em `supabase/migrations/` (tabelas `est_*` no schema `publi
 3. `0003` compras, importação, entradas, conferência, lotes e preço por série
 4. `0004` séries, histórico por data, razão imutável + saldo derivado, `est_close_conference` (RN-020)
 5. `0005` código-mãe, reservas por série (RN-018), notas simuladas, transferências, perdas, comodato, OS, assistência, kits, chips, integrações
-6. `0006` RLS por empresa e por área, custos só para quem tem permissão
+6. `0006` RLS por empresa e por área
+7. `0007` notas de auditoria (entrada e saída manuais)
+8. `0008` funções internas sem acesso anônimo
 
-Aplicar: `supabase db push` (projeto ligado) ou rodar os arquivos em ordem no SQL editor. **Atenção:** nunca foram executados contra um Postgres real; revise antes de aplicar.
+**Pendência:** o custo ainda pode ser lido direto na tabela por usuário sem permissão de custo; corrigir antes de liberar para a equipe.
+
+Aplicar: `supabase db push` (projeto ligado) ou rodar os arquivos em ordem no SQL editor. Aplicadas em 2026-12-14 no projeto `tgjcwtfihshzjyimkenc` (São Paulo). O sistema ainda não grava nesse banco: falta o adaptador de dados.
 
 ## Estrutura e cópia para o Argos
 
