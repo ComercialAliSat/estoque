@@ -1,9 +1,9 @@
 import { useState, type ComponentType } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Btn, Card, ConfirmButton, DataTable, Empty, Field, Input, KV, LinkBtn, PageHeader, ReadOnlyBanner, ReasonButton, Select, StatusBadge, useAct } from "../components/ui";
-import { audit } from "../domain/core";
-import { allocate, importLines, importTotalCosts, simulateRateio, closeRateio } from "../domain/costing";
-import { cancelOrder, closeImport, closeOrderWithPending, createImport, decideOrder, issueOrder, saveOrder } from "../domain/purchasing";
+import { landedCost } from "../domain/importacao";
+import { cancelOrder, closeOrderWithPending, decideOrder, issueOrder, saveOrder } from "../domain/purchasing";
+import { D06 } from "./importacaoNova";
 import { brl, dt } from "../format";
 import { p, to } from "../routes";
 import { useCtx } from "../session";
@@ -23,7 +23,7 @@ function D01() {
       <div className="mb-3"><Select className="max-w-52" value={st} onChange={(e) => setSt(e.target.value)}><option value="">Todas as situações</option>{["rascunho", "aguardando", "aprovado", "rejeitado", "emitido", "parcial", "recebido", "encerrado", "cancelado"].map((s) => <option key={s}>{s}</option>)}</Select></div>
       <DataTable rows={rows} cols={[
         { h: "Pedido", cell: (o) => o.number }, { h: "Fornecedor", cell: (o) => supplierName(ctx.db, o.supplierId) },
-        { h: "Situação", cell: (o) => <StatusBadge s={o.status} /> }, { h: "Valor", cell: (o) => `${o.currency} ${orderTotal(o).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`, right: true },
+        { h: "Responsável", cell: (o) => ctx.db.profiles.find((x) => x.id === o.responsibleId)?.name ?? "—" }, { h: "Situação", cell: (o) => <StatusBadge s={o.status} /> }, { h: "Valor", cell: (o) => `${o.currency} ${orderTotal(o).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`, right: true },
       ]} onRow={(o) => p(to("/compras/pedidos/:id", { id: o.id }))} empty={<Empty text="Nenhum pedido ainda." action={<LinkBtn variant="primary" to={p("/compras/pedidos/novo")}>Nova requisição</LinkBtn>} />} />
     </>
   );
@@ -39,10 +39,14 @@ function D02() {
   const [supplierId, setSupplier] = useState(cur?.supplierId ?? "");
   const [currency, setCurrency] = useState(cur?.currency ?? "BRL");
   const [items, setItems] = useState(cur?.items.map(({ productId, qty, unitPrice }) => ({ productId, qty, unitPrice })) ?? [{ productId: "", qty: 1, unitPrice: 0 }]);
+  const [responsibleId, setResponsible] = useState(cur?.responsibleId ?? "");
   const upd = (i: number, patch: Partial<(typeof items)[number]>) => setItems(items.map((x, k) => (k === i ? { ...x, ...patch } : x)));
   const run = (submit: boolean) => {
     if (!ctx.company) return;
-    act((db) => saveOrder(db, { id: cur?.id, companyId: ctx.company!.id, supplierId, currency, items }, submit, ctx.user.id), {
+    act((db) => {
+      if (submit && !responsibleId) throw new Error("Escolha a pessoa responsável: é ela que recebe a demanda no Argos.");
+      return saveOrder(db, { id: cur?.id, companyId: ctx.company!.id, supplierId, currency, items, responsibleId: responsibleId || undefined }, submit, ctx.user.id);
+    }, {
       ok: submit ? "Enviado para aprovação." : "Rascunho salvo.", go: (o) => (submit ? p(to("/compras/pedidos/:id", { id: o.id })) : p("/compras/pedidos")),
     });
   };
@@ -55,6 +59,7 @@ function D02() {
           <Field label="Fornecedor"><Select value={supplierId} onChange={(e) => { setSupplier(e.target.value); const s = ctx.db.suppliers.find((x) => x.id === e.target.value); if (s) setCurrency(s.currency); }}><option value="">Escolha…</option>{ctx.db.suppliers.filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
           <Field label="Empresa compradora"><Input value={ctx.company?.name ?? "—"} disabled /></Field>
           <Field label="Moeda"><Input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} /></Field>
+          <Field label="Pessoa responsável" hint="Recebe a demanda no Argos e um e-mail."><Select value={responsibleId} onChange={(e) => setResponsible(e.target.value)}><option value="">Escolha…</option>{ctx.db.profiles.filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Field>
         </div>
         <h3 className="mb-2 mt-4 text-sm font-semibold">Itens</h3>
         {items.map((it, i) => (
@@ -114,7 +119,7 @@ function D04() {
         {o.status === "parcial" && ctx.isAdmin && <ConfirmButton label="Encerrar com pendência" message="Encerrar o pedido mesmo com itens pendentes?" onConfirm={() => act((db) => closeOrderWithPending(db, o.id, ctx.user.id), { ok: "Pedido encerrado." })} />}
         {!["recebido", "encerrado", "cancelado"].includes(o.status) && <ConfirmButton label="Cancelar pedido" message="Cancelar este pedido?" onConfirm={() => act((db) => cancelOrder(db, o.id, ctx.user.id), { ok: "Pedido cancelado.", go: p("/compras/pedidos") })} disabled={ctx.readOnly} />}
       </>} />
-      <Card><KV items={[["Fornecedor", supplierName(ctx.db, o.supplierId)], ["Moeda", o.currency], ["Solicitante", ctx.db.profiles.find((x) => x.id === o.requestedBy)?.name], ["Aprovado por", ctx.db.profiles.find((x) => x.id === o.approvedBy)?.name], ["Total", `${o.currency} ${orderTotal(o).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`], ["Motivo da rejeição", o.rejectReason]]} /></Card>
+      <Card><KV items={[["Fornecedor", supplierName(ctx.db, o.supplierId)], ["Moeda", o.currency], ["Solicitante", ctx.db.profiles.find((x) => x.id === o.requestedBy)?.name], ["Aprovado por", ctx.db.profiles.find((x) => x.id === o.approvedBy)?.name], ["Total", `${o.currency} ${orderTotal(o).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`], ["Motivo da rejeição", o.rejectReason], ["Responsável", ctx.db.profiles.find((x) => x.id === o.responsibleId)?.name], ["Demanda no Argos e e-mail", ctx.db.events.some((e) => e.idempotencyKey === `demanda-pedido:${o.id}`) ? "Na fila: a integração ainda não está ligada, nada foi enviado" : "—"]]} /></Card>
       <Card title="Itens (recebido × pendente)" className="mt-3">
         <DataTable rows={o.items} cols={[{ h: "Produto", cell: (i) => ctx.db.products.find((x) => x.id === i.productId)?.name }, { h: "Pedido", cell: (i) => i.qty, right: true }, { h: "Recebido", cell: (i) => i.received, right: true }, { h: "Pendente", cell: (i) => Math.max(0, i.qty - i.received), right: true }, { h: "Preço", cell: (i) => i.unitPrice.toLocaleString("pt-BR", { minimumFractionDigits: 2 }), right: true }]} />
       </Card>
@@ -133,38 +138,9 @@ function D05() {
     <>
       <PageHeader code="D05" title="Processos de importação" actions={!ctx.readOnly && ctx.can("financeiro", "criar") ? <LinkBtn variant="primary" to={p("/importacoes/novo")}>Novo processo</LinkBtn> : undefined} />
       <DataTable rows={rows} cols={[
-        { h: "Invoice", cell: (i) => i.invoiceNo }, { h: "Fornecedor", cell: (i) => supplierName(ctx.db, i.supplierId) }, { h: "Situação", cell: (i) => <StatusBadge s={i.status} /> },
-        { h: "Moeda", cell: (i) => i.currency }, { h: "Previsão", cell: (i) => i.eta },
+        { h: "Referência", cell: (i) => i.reference || i.invoiceNo }, { h: "Invoice", cell: (i) => i.invoiceNo }, { h: "Fornecedor", cell: (i) => supplierName(ctx.db, i.supplierId) }, { h: "Situação", cell: (i) => <StatusBadge s={i.status} /> },
+        { h: "Moeda", cell: (i) => i.currency }, { h: "Data", cell: (i) => i.date || i.eta },
       ]} onRow={(i) => p(to("/importacoes/:id", { id: i.id }))} empty={<Empty text="Nenhum processo de importação." />} />
-    </>
-  );
-}
-
-// ---- D06 ----
-function D06() {
-  const ctx = useCtx();
-  const act = useAct();
-  const nav = useNavigate();
-  const [sp] = useSearchParams();
-  const order = ctx.db.orders.find((o) => o.id === sp.get("pedido"));
-  const [f, setF] = useState({ invoiceNo: "", supplierId: order?.supplierId ?? "", currency: order?.currency ?? "USD", fx: "", eta: "" });
-  return (
-    <>
-      <PageHeader code="D06" title="Novo processo de importação" subtitle={order ? `Preenchido com o pedido ${order.number}.` : undefined} />
-      <Card>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Invoice"><Input value={f.invoiceNo} onChange={(e) => setF({ ...f, invoiceNo: e.target.value })} /></Field>
-          <Field label="Fornecedor"><Select value={f.supplierId} onChange={(e) => setF({ ...f, supplierId: e.target.value })}><option value="">Escolha…</option>{ctx.db.suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
-          <Field label="Moeda"><Input value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value.toUpperCase() })} /></Field>
-          <Field label="Câmbio de referência" hint="Obrigatório em moeda estrangeira."><Input type="number" step="0.0001" min={0} value={f.fx} onChange={(e) => setF({ ...f, fx: e.target.value })} /></Field>
-          <Field label="Previsão de chegada"><Input type="date" value={f.eta} onChange={(e) => setF({ ...f, eta: e.target.value })} /></Field>
-        </div>
-        <p className="mt-2 text-xs text-slate-500">Não há custo final até fechar o rateio.</p>
-        <div className="mt-4 flex gap-2">
-          <Btn disabled={ctx.readOnly || !ctx.company} onClick={() => act((db) => createImport(db, { companyId: ctx.company!.id, orderId: order?.id, invoiceNo: f.invoiceNo, supplierId: f.supplierId, currency: f.currency, fx: f.fx ? Number(f.fx) : null, eta: f.eta }, ctx.user.id), { ok: "Processo criado.", go: (i) => p(to("/importacoes/:id", { id: i.id })) })}>Salvar</Btn>
-          <Btn variant="secondary" onClick={() => nav(p("/importacoes"))}>Cancelar</Btn>
-        </div>
-      </Card>
     </>
   );
 }
@@ -173,81 +149,21 @@ function D06() {
 function D07() {
   const ctx = useCtx();
   const { id } = useParams();
-  const act = useAct();
   const imp = ctx.db.imports.find((i) => i.id === id && ctx.companyIds.includes(i.companyId));
   if (!imp) return <Empty text="Processo não encontrado." action={<LinkBtn to={p("/importacoes")}>Voltar</LinkBtn>} />;
   const inbs = ctx.db.inbounds.filter((i) => i.importId === imp.id);
-  const steps = [["aberto", "Aberto"], ["em_transito", "Em trânsito"], ["recebido", "Recebido"], ["fechado", "Fechado"]] as const;
+  const landed = landedCost(imp);
   return (
     <>
-      <PageHeader code="D07" title={`Importação ${imp.invoiceNo}`} actions={<>
-        <LinkBtn to={p(to("/importacoes/:id/custos", { id: imp.id }))}>Custos e rateio</LinkBtn>
+      <PageHeader code="D07" title={`Importação ${imp.reference || imp.invoiceNo}`} subtitle={<StatusBadge s={imp.rateioClosed ? "lançada" : "rascunho"} />} actions={<>
+        {!imp.rateioClosed && ctx.seeCost && !ctx.readOnly && <LinkBtn variant="primary" to={p(to("/importacoes/:id/editar", { id: imp.id }))}>Editar e lançar</LinkBtn>}
         <LinkBtn to={p(to("/importacoes/:id/documentos", { id: imp.id }))}>Documentos</LinkBtn>
-        <LinkBtn variant="primary" to={p(`/estoque/entradas/nova?importacao=${imp.id}`)}>Receber mercadoria</LinkBtn>
-        <ConfirmButton label="Fechar processo" variant="primary" message="Fechar o processo? Alteração depois exige ajuste registrado." disabled={ctx.readOnly || imp.status === "fechado"} onConfirm={() => act((db) => closeImport(db, imp.id, ctx.user.id), { ok: "Fechado" })} />
+        <LinkBtn to={p("/importacoes")}>Voltar</LinkBtn>
       </>} />
-      <Card title="Linha do tempo">
-        <ol className="flex gap-2 text-sm">{steps.map(([k, l], i) => <li key={k} className={`rounded-full px-3 py-1 ${steps.findIndex((s) => s[0] === imp.status) >= i ? "bg-sky-700 text-white" : "bg-slate-100 text-slate-500"}`}>{l}</li>)}</ol>
-        <div className="mt-2 flex gap-2">
-          {imp.status === "aberto" && <Btn variant="secondary" disabled={ctx.readOnly} onClick={() => act((db) => { db.imports.find((x) => x.id === imp.id)!.status = "em_transito"; })}>Marcar em trânsito</Btn>}
-          {imp.status === "em_transito" && <Btn variant="secondary" disabled={ctx.readOnly} onClick={() => act((db) => { db.imports.find((x) => x.id === imp.id)!.status = "recebido"; })}>Marcar recebido</Btn>}
-        </div>
+      <Card title="Resumo"><KV items={[["Invoice", imp.invoiceNo], ["Fornecedor", supplierName(ctx.db, imp.supplierId)], ["Moeda / câmbio pago", `${imp.currency} / ${imp.fx.toLocaleString("pt-BR", { maximumFractionDigits: 6 })}`], ["Empresa de desembaraço", imp.broker || "—"], ["Incoterm / modal", `${imp.incoterm || "—"} / ${imp.modal || "—"}`], ["Custo real total", ctx.seeCost && landed.total ? brl(landed.total) : "—"]]} /></Card>
+      <Card title="Entradas geradas (falta bipar as séries nas que estiverem em conferência)" className="mt-3">
+        <DataTable rows={inbs} cols={[{ h: "Entrada", cell: (i) => i.number }, { h: "Lidas / esperadas", cell: (i) => `${i.scans.length} / ${i.items.reduce((a, x) => a + x.qty, 0)}`, right: true }, { h: "Situação", cell: (i) => <StatusBadge s={i.status} /> }]} onRow={(i) => p(to(i.status === "fechada" ? "/estoque/entradas/:id" : "/estoque/entradas/:id/conferencia", { id: i.id }))} empty={<p className="text-sm text-slate-500">Nenhuma entrada ainda.</p>} />
       </Card>
-      <Card title="Resumo" className="mt-3"><KV items={[["Fornecedor", supplierName(ctx.db, imp.supplierId)], ["Moeda / câmbio", `${imp.currency} / ${imp.fx}`], ["Custos a ratear", ctx.seeCost ? brl(importTotalCosts(imp.costs)) : "—"], ["Rateio", imp.rateioClosed ? "Fechado" : "Aberto (custo provisório)"], ["Previsão", imp.eta]]} /></Card>
-      <Card title="Notas de entrada vinculadas" className="mt-3">
-        <DataTable rows={inbs} cols={[{ h: "Entrada", cell: (i) => i.number }, { h: "Itens", cell: (i) => i.items.reduce((a, x) => a + x.qty, 0), right: true }, { h: "Situação", cell: (i) => <StatusBadge s={i.status} /> }]} onRow={(i) => p(to("/estoque/entradas/:id", { id: i.id }))} empty={<p className="text-sm text-slate-500">Nenhuma entrada vinculada.</p>} />
-      </Card>
-    </>
-  );
-}
-
-// ---- D08 ----
-function D08() {
-  const ctx = useCtx();
-  const { id } = useParams();
-  const act = useAct();
-  const imp = ctx.db.imports.find((i) => i.id === id && ctx.companyIds.includes(i.companyId));
-  const [costs, setCosts] = useState(imp?.costs ?? { freight: 0, insurance: 0, taxes: 0, expenses: 0 });
-  const [criterion, setCriterion] = useState(imp?.criterion ?? "valor");
-  const [sim, setSim] = useState<Record<string, number> | null>(null);
-  if (!imp) return <Empty text="Processo não encontrado." />;
-  if (!ctx.seeCost) return <Empty text="Somente administradores veem e editam custos." action={<LinkBtn to={p(to("/importacoes/:id", { id: imp.id }))}>Voltar</LinkBtn>} />;
-  const lines = importLines(ctx.db, imp);
-  const preview = () => {
-    try {
-      setSim(allocate(importTotalCosts(costs), lines, criterion));
-    } catch (e) {
-      act(() => { throw e; });
-    }
-  };
-  const save = () => act((db) => { const i = db.imports.find((x) => x.id === imp.id)!; i.costs = costs; i.criterion = criterion; audit(db, ctx.user.id, "importacao.custos", i.id, i.companyId); }, { ok: "Custos salvos." });
-  const num = (k: keyof typeof costs, label: string) => <Field label={label}><Input type="number" min={0} step="0.01" value={costs[k]} disabled={imp.rateioClosed} onChange={(e) => setCosts({ ...costs, [k]: Number(e.target.value) })} /></Field>;
-  return (
-    <>
-      <PageHeader code="D08" title="Custos e rateio" subtitle="Custo por equipamento = nota de entrada + rateio + custos atribuídos (RN-016). Ao fechar, atualiza o custo das séries (E08)." actions={<LinkBtn to={p(to("/importacoes/:id", { id: imp.id }))}>Voltar</LinkBtn>} />
-      <Card>
-        <div className="grid gap-3 sm:grid-cols-5">
-          {num("freight", "Frete")}{num("insurance", "Seguro")}{num("taxes", "Tributos")}{num("expenses", "Despesas")}
-          <Field label="Critério"><Select value={criterion} disabled={imp.rateioClosed} onChange={(e) => setCriterion(e.target.value as typeof criterion)}><option value="valor">Valor</option><option value="quantidade">Quantidade</option><option value="peso">Peso</option></Select></Field>
-        </div>
-        <p className="mt-2 text-sm">Total a ratear: <strong>{brl(importTotalCosts(costs))}</strong>. O critério deve ser validado pelo contador.</p>
-        <div className="mt-3 flex gap-2">
-          <Btn variant="secondary" onClick={preview}>Simular</Btn>
-          <Btn variant="secondary" onClick={save} disabled={imp.rateioClosed || ctx.readOnly}>Salvar custos</Btn>
-          <ConfirmButton label="Fechar rateio" variant="primary" disabled={imp.rateioClosed || ctx.readOnly} message="Fechar o rateio atualiza o custo das séries para definitivo. Depois só com ajuste registrado." onConfirm={() => act((db) => { const i = db.imports.find((x) => x.id === imp.id)!; i.costs = costs; i.criterion = criterion; closeRateio(db, imp.id, ctx.user.id); }, { ok: "Rateio fechado.", go: p(to("/importacoes/:id", { id: imp.id })) })} />
-        </div>
-        {imp.rateioClosed && <p className="mt-2 text-sm text-emerald-700">Rateio já fechado.</p>}
-      </Card>
-      {(sim ?? (imp.rateioClosed ? simulateRateio(ctx.db, imp.id) : null)) && (
-        <Card title="Prévia do custo por item" className="mt-3">
-          <DataTable rows={lines} cols={[
-            { h: "Lote", cell: (l) => ctx.db.products.find((x) => x.id === ctx.db.inbounds.flatMap((i) => i.items).find((it) => it.id === l.id)?.productId)?.name ?? l.id },
-            { h: "Qtd", cell: (l) => l.qty, right: true }, { h: "Valor (R$)", cell: (l) => brl(l.value), right: true },
-            { h: "Rateio", cell: (l) => brl((sim ?? simulateRateio(ctx.db, imp.id))[l.id] ?? 0), right: true },
-            { h: "Rateio por unidade", cell: (l) => brl(((sim ?? simulateRateio(ctx.db, imp.id))[l.id] ?? 0) / l.qty), right: true },
-          ]} />
-        </Card>
-      )}
     </>
   );
 }
@@ -279,4 +195,4 @@ function D09() {
   );
 }
 
-export const screens: Record<string, ComponentType> = { D01, D02, D03, D04, D05, D06, D07, D08, D09 };
+export const screens: Record<string, ComponentType> = { D01, D02, D03, D04, D05, D06, D07, D09 };

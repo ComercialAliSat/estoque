@@ -56,7 +56,6 @@ function B02() {
     return {
       Equipamentos: ctx.can("estoque", "ver") ? db.serials.filter((s) => companyIds.includes(s.ownerCompanyId) && has(s.serial, s.iccid)).map((s) => ({ k: s.id, label: s.serial, sub: db.products.find((x) => x.id === s.productId)?.name ?? "", to: to("/estoque/equipamentos/:id", { id: s.id }) })) : [],
       Produtos: db.products.filter((x) => has(x.code, x.name)).map((x) => ({ k: x.id, label: x.name, sub: x.code, to: to("/cadastros/produtos/:id", { id: x.id }) })),
-      Clientes: db.customers.filter((c) => c.companyIds.some((id) => companyIds.includes(id)) && has(c.name, c.document)).map((c) => ({ k: c.id, label: c.name, sub: c.document, to: to("/cadastros/clientes/:id", { id: c.id }) })),
       Notas: ctx.can("fiscal", "ver") ? db.invoices.filter((i) => companyIds.includes(i.companyId) && has(i.key, String(i.number ?? ""))).map((i) => ({ k: i.id, label: `Nota ${i.number ?? "(rascunho)"}`, sub: i.key ?? "", to: to("/fiscal/notas/:id", { id: i.id }) })) : [],
       "Ordens de serviço": ctx.can("operacoes", "ver") ? db.workOrders.filter((o) => companyIds.includes(o.companyId) && has(o.number, o.plate)).map((o) => ({ k: o.id, label: o.number, sub: `${o.plate} · ${custName(o.customerId)}`, to: to("/os/:id", { id: o.id }) })) : [],
       Contratos: ctx.can("operacoes", "ver") ? db.contracts.filter((c) => companyIds.includes(c.companyId) && has(c.number, custName(c.customerId))).map((c) => ({ k: c.id, label: c.number, sub: custName(c.customerId), to: to("/comercial/contratos/:id", { id: c.id }) })) : [],

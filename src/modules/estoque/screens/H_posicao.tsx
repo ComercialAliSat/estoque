@@ -8,7 +8,8 @@ import { findSerial } from "../domain/core";
 import { paybackMonths } from "../domain/costing";
 import { approveInventory, countSerial, finishCount, inventoryDiff, startInventory } from "../domain/logistics";
 import { resolveScan } from "../domain/mothercode";
-import { stockPosition, type PositionRow } from "../domain/stock";
+import { stockPosition } from "../domain/stock";
+import { REMOTE } from "../data/mode";
 import type { Db, Inventory } from "../domain/types";
 import { brl, dt } from "../format";
 import { takePending } from "../leitura";
@@ -20,41 +21,45 @@ const prodName = (db: Db, id: string) => db.products.find((x) => x.id === id)?.n
 const locName = (db: Db, id: string) => db.locations.find((l) => l.id === id)?.name ?? "—";
 const compName = (db: Db, id: string) => db.companies.find((c) => c.id === id)?.name ?? "—";
 
-// ---- H01 ----
+// ---- H01 (posição e relatórios) ----
+const VIEWS = { posicao: "Posição por local", produto: "Total por produto", situacao: "Por situação", serie: "Por número de série", comodato: "Comodato", ativos: "Ativo imobilizado" };
+type View = keyof typeof VIEWS;
+type Line = { cells: (string | number)[]; href?: string };
+
 function H01() {
   const ctx = useCtx();
-  const [q, setQ] = useState("");
+  const [view, setView] = useState<View>("posicao");
+  const [productId, setProduct] = useState("");
   const [serial, setSerial] = useState("");
-  const nav = useNavigate();
-  const toast = useToast();
-  const rows = stockPosition(ctx.db, ctx.companyIds).filter((r) => prodName(ctx.db, r.productId).toLowerCase().includes(q.toLowerCase()));
-  const cols: Col<PositionRow>[] = [
-    { h: "Empresa", cell: (r) => compName(ctx.db, r.companyId), export: (r) => compName(ctx.db, r.companyId) },
-    { h: "Local", cell: (r) => locName(ctx.db, r.locationId), export: (r) => locName(ctx.db, r.locationId) },
-    { h: "Produto", cell: (r) => prodName(ctx.db, r.productId), export: (r) => prodName(ctx.db, r.productId) },
-    { h: "Físico", cell: (r) => r.physical, right: true, export: (r) => r.physical },
-    { h: "Disponível", cell: (r) => r.available, right: true, export: (r) => r.available },
-    { h: "Reservado", cell: (r) => r.reserved, right: true, export: (r) => r.reserved },
-    { h: "Em trânsito", cell: (r) => r.transit, right: true, export: (r) => r.transit },
-    { h: "Quarentena", cell: (r) => r.quarantine, right: true, export: (r) => r.quarantine },
-  ];
-  const find = () => {
-    const s = findSerial(ctx.db, serial);
-    if (!s || !ctx.companyIds.includes(s.ownerCompanyId)) return toast.err("Série não encontrada nas suas empresas.");
-    nav(p(to("/estoque/equipamentos/:id", { id: s.id })));
+  const { db } = ctx;
+  // Buscar por série sempre mostra a lista de séries.
+  const shown: View = serial.trim() ? "serie" : view;
+  const wanted = (id: string) => !productId || id === productId;
+  const code = serial.trim().toUpperCase();
+  const owned = db.serials.filter((s) => ctx.companyIds.includes(s.ownerCompanyId) && wanted(s.productId) && s.serial.includes(code));
+  const position = stockPosition(db, ctx.companyIds).filter((r) => wanted(r.productId));
+  const serialLink = (id: string) => p(to("/estoque/equipamentos/:id", { id }));
+  const productLink = (id: string) => p(to("/estoque/produtos/:id", { id }));
+  const reports: Record<View, () => { headers: string[]; rows: Line[] }> = {
+    posicao: () => ({ headers: ["Produto", "Empresa", "Local", "Físico", "Disponível", "Reservado", "Em trânsito", "Quarentena"], rows: position.map((r) => ({ cells: [prodName(db, r.productId), compName(db, r.companyId), locName(db, r.locationId), r.physical, r.available, r.reserved, r.transit, r.quarantine], href: productLink(r.productId) })) }),
+    produto: () => ({ headers: ["Produto", "Código", "Físico total", "Disponível"], rows: db.products.filter((x) => wanted(x.id) && x.recordType !== "S").map((x) => { const rs = position.filter((r) => r.productId === x.id); return { cells: [x.name, x.code, rs.reduce((a, r) => a + r.physical, 0), rs.reduce((a, r) => a + r.available, 0)], href: productLink(x.id) }; }) }),
+    situacao: () => ({ headers: ["Situação comercial", "Quantidade"], rows: Object.entries(owned.reduce<Record<string, number>>((a, s) => ({ ...a, [s.commercial]: (a[s.commercial] ?? 0) + 1 }), {})).map((cells) => ({ cells })) }),
+    serie: () => ({ headers: ["Série", "Produto", "Dono", "Local", "Comercial", "Técnica"], rows: owned.map((s) => ({ cells: [s.serial, prodName(db, s.productId), compName(db, s.ownerCompanyId), s.locationId ? locName(db, s.locationId) : "—", s.commercial, s.technical], href: serialLink(s.id) })) }),
+    comodato: () => ({ headers: ["Série", "Produto", "Cliente (custódia)", "Contrato"], rows: owned.filter((s) => s.commercial === "comodato").map((s) => ({ cells: [s.serial, prodName(db, s.productId), s.custody, db.contracts.find((c) => c.serials.includes(s.serial))?.number ?? "—"], href: serialLink(s.id) })) }),
+    ativos: () => ({ headers: ["Série", "Produto", "Local", ...(ctx.seeCost ? ["Custo"] : [])], rows: owned.filter((s) => db.products.find((x) => x.id === s.productId)?.recordType === "C").map((s) => ({ cells: [s.serial, prodName(db, s.productId), s.locationId ? locName(db, s.locationId) : s.custody, ...(ctx.seeCost ? [s.cost ?? 0] : [])], href: serialLink(s.id) })) }),
   };
+  const rep = reports[shown]();
+  const cols: Col<Line>[] = rep.headers.map((h, i) => ({ h, cell: (r) => (h === "Custo" ? brl(Number(r.cells[i])) : r.cells[i]), export: (r) => r.cells[i], right: typeof rep.rows[0]?.cells[i] === "number" }));
   return (
     <>
-      <PageHeader code="H01" title="Posição de estoque" subtitle="Físico não é disponível." actions={<><ExportBar name="posicao-estoque" rows={rows} cols={cols} />{!ctx.readOnly && <LinkBtn to={p("/estoque/transferencias/nova")}>Transferir</LinkBtn>}</>} />
+      <PageHeader code="H01" title="Posição de estoque e relatórios" subtitle="Físico não é disponível." actions={<><ExportBar name={`estoque-${shown}`} rows={rep.rows} cols={cols} />{!ctx.readOnly && !REMOTE && <LinkBtn to={p("/estoque/transferencias/nova")}>Transferir</LinkBtn>}</>} />
       {ctx.readOnly && <ReadOnlyBanner />}
       <div className="mb-3 flex flex-wrap gap-2">
-        <Input className="max-w-xs" placeholder="Filtrar por produto" value={q} onChange={(e) => setQ(e.target.value)} />
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); find(); }}><Input className="max-w-xs font-mono" placeholder="Buscar série" value={serial} onChange={(e) => setSerial(e.target.value)} /><Btn type="submit" variant="secondary">Buscar</Btn></form>
+        <Select aria-label="Relatório" className="max-w-56" value={shown} onChange={(e) => { setView(e.target.value as View); setSerial(""); }}>{Object.entries(VIEWS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
+        <Select aria-label="Produto" className="max-w-72" value={productId} onChange={(e) => setProduct(e.target.value)}><option value="">Todos os produtos</option>{db.products.filter((x) => x.recordType !== "S").map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</Select>
+        <Input aria-label="Buscar série" className="max-w-xs font-mono" placeholder="Buscar série" value={serial} onChange={(e) => setSerial(e.target.value)} />
       </div>
-      <DataTable rows={rows} cols={cols} keyOf={(r) => `${r.companyId}${r.productId}${r.locationId}`}
-        empty={<Empty text="Sem saldo para mostrar." />} />
-      {rows.length > 0 && <p className="mt-2 text-xs text-slate-500">Clique no produto abaixo para o detalhe:</p>}
-      <div className="mt-1 flex flex-wrap gap-2">{[...new Set(rows.map((r) => r.productId))].map((id) => <LinkBtn key={id} to={p(to("/estoque/produtos/:id", { id }))}>{prodName(ctx.db, id)}</LinkBtn>)}</div>
+      <DataTable rows={rep.rows} cols={cols} onRow={rep.rows[0]?.href ? (r) => r.href! : undefined} empty={<Empty text="Nada para mostrar com esses filtros." />} />
     </>
   );
 }
@@ -222,29 +227,4 @@ function H06() {
   );
 }
 
-// ---- H07 ----
-function H07() {
-  const ctx = useCtx();
-  const [kind, setKind] = useState("saldo");
-  const { db } = ctx;
-  const owned = db.serials.filter((s) => ctx.companyIds.includes(s.ownerCompanyId));
-  const reports: Record<string, { headers: string[]; rows: (string | number)[][]; links?: (string | null)[] }> = {
-    saldo: { headers: ["Empresa", "Local", "Produto", "Físico", "Disponível", "Reservado"], rows: stockPosition(db, ctx.companyIds).map((r) => [compName(db, r.companyId), locName(db, r.locationId), prodName(db, r.productId), r.physical, r.available, r.reserved]) },
-    serie: { headers: ["Série", "Produto", "Dono", "Local", "Comercial", "Técnica"], rows: owned.map((s) => [s.serial, prodName(db, s.productId), compName(db, s.ownerCompanyId), s.locationId ? locName(db, s.locationId) : "—", s.commercial, s.technical]), links: owned.map((s) => p(to("/estoque/equipamentos/:id", { id: s.id }))) },
-    situacao: { headers: ["Situação comercial", "Quantidade"], rows: Object.entries(owned.reduce<Record<string, number>>((a, s) => ({ ...a, [s.commercial]: (a[s.commercial] ?? 0) + 1 }), {})) },
-    comodato: { headers: ["Série", "Produto", "Cliente (custódia)", "Contrato"], rows: owned.filter((s) => s.commercial === "comodato").map((s) => [s.serial, prodName(db, s.productId), s.custody, db.contracts.find((c) => c.serials.includes(s.serial))?.number ?? "—"]) },
-    ativos: { headers: ["Série", "Produto (imobilizado)", "Local", ...(ctx.seeCost ? ["Custo"] : [])], rows: owned.filter((s) => db.products.find((x) => x.id === s.productId)?.recordType === "C").map((s) => [s.serial, prodName(db, s.productId), s.locationId ? locName(db, s.locationId) : s.custody, ...(ctx.seeCost ? [s.cost ?? 0] : [])]) },
-    produto: { headers: ["Código", "Produto", "Físico total"], rows: db.products.map((x) => [x.code, x.name, stockPosition(db, ctx.companyIds).filter((r) => r.productId === x.id).reduce((a, r) => a + r.physical, 0)]) },
-  };
-  const rep = reports[kind];
-  const cols: Col<(string | number)[]>[] = rep.headers.map((h, i) => ({ h, cell: (r) => r[i], export: (r) => r[i], right: typeof rep.rows[0]?.[i] === "number" }));
-  return (
-    <>
-      <PageHeader code="H07" title="Relatórios de estoque" actions={<ExportBar name={`relatorio-${kind}`} rows={rep.rows} cols={cols} />} />
-      <div className="mb-3"><Select className="max-w-64" value={kind} onChange={(e) => setKind(e.target.value)}><option value="saldo">Saldo por produto e local</option><option value="produto">Por código / produto</option><option value="situacao">Por situação</option><option value="serie">Por número de série</option><option value="comodato">Comodato</option><option value="ativos">Ativos (imobilizado)</option></Select></div>
-      <DataTable rows={rep.rows} cols={cols.map((c, i) => (i === 0 && rep.links ? { ...c, cell: (r: (string | number)[]) => <a className="text-sky-800 hover:underline" href={rep.links![rep.rows.indexOf(r)] ?? "#"}>{r[0]}</a> } : c))} empty={<Empty text="Sem dados para este relatório." />} />
-    </>
-  );
-}
-
-export const screens: Record<string, ComponentType> = { H01, H02, H03, H04, H05, H06, H07, ...auditScreens };
+export const screens: Record<string, ComponentType> = { H01, H02, H03, H04, H05, H06, ...auditScreens };

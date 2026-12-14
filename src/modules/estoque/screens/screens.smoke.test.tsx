@@ -1,4 +1,4 @@
-// Teste de fumaça: cada uma das 117 telas renderiza sem quebrar para um administrador e para a operação.
+// Teste de fumaça: cada uma das 113 telas renderiza sem quebrar para um administrador e para a operação.
 import { beforeAll, describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -36,8 +36,8 @@ async function load(userId: string, companyId?: string) {
 function idFor(code: string, db: ReturnType<Mods["getDb"]>): string {
   const first = <T extends { id: string }>(a: T[]) => a[0]?.id ?? "x";
   const map: Record<string, string> = {
-    C03: first(db.products), C06: first(db.customers), C07: first(db.customers), C09: first(db.suppliers), C11: first(db.locations), C13: first(db.taxTypes),
-    D04: first(db.orders), D07: first(db.imports), D08: first(db.imports), D09: first(db.imports),
+    C03: first(db.products), C09: first(db.suppliers), C11: first(db.locations), C13: first(db.taxTypes),
+    D04: first(db.orders), D07: first(db.imports), D06: "", D09: first(db.imports),
     E03: first(db.inbounds), E04: db.inbounds.find((i) => i.status === "em_conferencia")?.id ?? first(db.inbounds), E05: first(db.inbounds), E06: first(db.inbounds), E07: first(db.inbounds), E08: first(db.inbounds),
     F04: first(db.motherCodes), G03: first(db.outbounds), G04: first(db.outbounds), G05: first(db.outbounds), G09: first(db.returns), G12: first(db.transfers), G13: "",
     H02: first(db.products), H03: first(db.serials), H05: first(db.inventories), H06: first(db.inventories),
@@ -71,11 +71,11 @@ function render(code: string, companyId?: string) {
 
 const NO_DATA_IN_SEED = ["G09", "H10", "J22x"];
 
-describe("117 telas renderizam (administrador, Traxor)", () => {
+describe("113 telas renderizam (administrador, Traxor)", () => {
   beforeAll(async () => { await load("u_admin", "emp_traxor"); });
-  it("o registro tem 117 telas únicas", () => {
-    expect(M.SCREENS).toHaveLength(117);
-    expect(new Set(M.SCREENS.map((s) => s.code)).size).toBe(117);
+  it("o registro tem 113 telas únicas", () => {
+    expect(M.SCREENS).toHaveLength(113);
+    expect(new Set(M.SCREENS.map((s) => s.code)).size).toBe(113);
   });
   it("cada tela está implementada", () => {
     for (const s of M.SCREENS) expect(M.groups[s.code[0]][s.code], s.code).toBeTruthy();

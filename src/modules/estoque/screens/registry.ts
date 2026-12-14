@@ -1,5 +1,6 @@
-// Mapa das 114 telas (124 da Especificação v1.2 menos 10 retiradas pelo cliente: I07, K05, L01 a L03, M03, N07, N08, N10, N11)
-// Antes: mapa das 124 telas (Especificação v1.2). Contrato de navegação: códigos e rotas.
+// Mapa das telas. Contrato de navegação: códigos e rotas. Parte das 124 telas da Especificação v1.2.
+// Retiradas a pedido do cliente: C05 a C07 (clientes ficam no Argos), D08 (custos agora dentro do D06), H07 (unida à H01),
+// I07, K05, L01 a L03, M03, N07, N08, N10 e N11. Criada: C16 (grupos, categorias e centros de receita).
 import type { Area } from "../domain/types";
 
 export interface ScreenDef {
@@ -37,9 +38,7 @@ export const SCREENS: ScreenDef[] = [
   S("C02", "Criar ou editar produto", ["/cadastros/produtos/novo", "/cadastros/produtos/:id/editar"]),
   S("C03", "Detalhe do produto", "/cadastros/produtos/:id"),
   S("C04", "Importar produtos por planilha", "/cadastros/produtos/importar"),
-  S("C05", "Clientes", "/cadastros/clientes", "estoque", { menu: "Cadastros" }),
-  S("C06", "Criar ou editar cliente", ["/cadastros/clientes/novo", "/cadastros/clientes/:id/editar"]),
-  S("C07", "Detalhe do cliente", "/cadastros/clientes/:id"),
+  S("C16", "Grupos e categorias", "/cadastros/listas", "estoque", { menu: "Cadastros" }),
   S("C08", "Fornecedores", "/cadastros/fornecedores", "estoque", { menu: "Cadastros" }),
   S("C09", "Ficha do fornecedor", ["/cadastros/fornecedores/novo", "/cadastros/fornecedores/:id"]),
   S("C10", "Locais de estoque", "/cadastros/locais", "estoque", { menu: "Cadastros" }),
@@ -54,9 +53,8 @@ export const SCREENS: ScreenDef[] = [
   S("D03", "Aprovações de compra", "/compras/aprovacoes", "financeiro", { menu: "Compras e importação" }),
   S("D04", "Detalhe do pedido", "/compras/pedidos/:id", "financeiro"),
   S("D05", "Processos de importação", "/importacoes", "financeiro", { menu: "Compras e importação" }),
-  S("D06", "Novo processo de importação", "/importacoes/novo", "financeiro"),
+  S("D06", "Nova importação", ["/importacoes/novo", "/importacoes/:id/editar"], "financeiro"),
   S("D07", "Detalhe da importação", "/importacoes/:id", "financeiro"),
-  S("D08", "Custos e rateio", "/importacoes/:id/custos", "financeiro"),
   S("D09", "Documentos da importação", "/importacoes/:id/documentos", "financeiro"),
   // E. Entradas e conferência
   S("E01", "Entradas", "/estoque/entradas", "estoque", { menu: "Estoque" }),
@@ -90,13 +88,12 @@ export const SCREENS: ScreenDef[] = [
   S("G13", "Em trânsito e recebimento", ["/estoque/transferencias/transito", "/estoque/transferencias/:id"]),
   S("G14", "Perdas e baixas", "/estoque/perdas", "estoque", { menu: "Estoque" }),
   // H. Posição
-  S("H01", "Posição de estoque", "/estoque/posicao", "estoque", { menu: "Estoque" }),
+  S("H01", "Posição e relatórios", "/estoque/posicao", "estoque", { menu: "Estoque" }),
   S("H02", "Detalhe do produto no estoque", "/estoque/produtos/:id"),
   S("H03", "Ficha do equipamento", "/estoque/equipamentos/:id"),
   S("H04", "Inventários", "/estoque/inventarios", "estoque", { menu: "Estoque" }),
   S("H05", "Contagem", "/estoque/inventarios/:id"),
   S("H06", "Aprovação de ajuste", "/estoque/inventarios/:id/revisao"),
-  S("H07", "Relatórios de estoque", "/estoque/relatorios", "estoque", { menu: "Estoque" }),
   S("H08", "Ajustes de auditoria", "/estoque/ajustes", "estoque", { menu: "Estoque", adminOnly: true }),
   S("H09", "Nova nota de auditoria", "/estoque/ajustes/novo", "estoque", { adminOnly: true }),
   S("H10", "Nota de auditoria", "/estoque/ajustes/:id", "estoque", { adminOnly: true }),

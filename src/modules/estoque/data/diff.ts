@@ -1,9 +1,11 @@
 // Compara o banco antes e depois de uma operação e diz o que precisa ser gravado no Supabase.
 import { DomainError } from "../domain/core";
-import type { AuditEntry, AuditNote, Db, Location, Product, ProductTax, TaxType } from "../domain/types";
+import type { AuditEntry, AuditNote, Db, ListItem, Location, Product, ProductTax, Supplier, TaxType } from "../domain/types";
 
 export interface Changes {
   products: Product[];
+  lists: ListItem[];
+  suppliers: Supplier[];
   locations: Location[];
   taxTypes: TaxType[];
   productTax: ProductTax[];
@@ -13,7 +15,7 @@ export interface Changes {
 
 /** Coleções que mudam só como efeito de uma nota de auditoria (quem grava é o servidor). */
 const BY_NOTE = new Set<keyof Db>(["serials", "serialHistory", "movements"]);
-const WRITABLE = new Set<keyof Db>(["products", "locations", "taxTypes", "productTax", "auditNotes", "audit", "idempotency", "seq"]);
+const WRITABLE = new Set<keyof Db>(["products", "lists", "suppliers", "locations", "taxTypes", "productTax", "auditNotes", "audit", "idempotency", "seq"]);
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const notLinked = () => new DomainError("nao_ligado", "Essa função ainda não está ligada ao banco. Nada foi gravado.");
@@ -33,6 +35,8 @@ export function diffDb(before: Db, after: Db): Changes {
   }
   return {
     auditNotes,
+    lists: changed(before.lists, after.lists, (x) => x.id),
+    suppliers: changed(before.suppliers, after.suppliers, (x) => x.id),
     products: changed(before.products, after.products, (x) => x.id),
     locations: changed(before.locations, after.locations, (x) => x.id),
     taxTypes: changed(before.taxTypes, after.taxTypes, (x) => x.id),

@@ -6,6 +6,7 @@ import {
 import { audit, nextId } from "../domain/core";
 import { transmitInvoice, createInvoiceDraft } from "../domain/fiscal";
 import type { Action, Area, Grant, Profile } from "../domain/types";
+import { deleteUser, setUserActive } from "../domain/users";
 import { dt } from "../format";
 import { p, to } from "../routes";
 import { useCtx } from "../session";
@@ -16,13 +17,19 @@ const ACTIONS: Action[] = ["ver", "criar", "editar", "aprovar", "confirmar", "ex
 // ---- N01 ----
 function N01() {
   const ctx = useCtx();
+  const act = useAct();
   const rows = ctx.db.profiles;
   return (
     <>
-      <PageHeader code="N01" title="Usuários" subtitle="Não existe excluir; usa-se desativar." actions={<LinkBtn variant="primary" to={p("/admin/usuarios/novo")}>Novo usuário</LinkBtn>} />
+      <PageHeader code="N01" title="Usuários" subtitle="Desativar bloqueia o acesso. Excluir só vale para quem ainda não registrou nada no sistema." actions={<LinkBtn variant="primary" to={p("/admin/usuarios/novo")}>Novo usuário</LinkBtn>} />
       <DataTable rows={rows} cols={[
         { h: "Nome", cell: (u) => u.name }, { h: "E-mail", cell: (u) => u.email }, { h: "Perfil", cell: (u) => (u.role === "admin" ? "Administrador" : "Operação") },
         { h: "Empresas", cell: (u) => u.companyIds.map((id) => ctx.db.companies.find((c) => c.id === id)?.name).join(", ") }, { h: "Áreas", cell: (u) => (u.role === "admin" ? "Todas" : u.areas.join(", ")) }, { h: "Situação", cell: (u) => <StatusBadge s={u.active ? "ativo" : "inativo"} /> },
+        { h: "", cell: (u) => u.id === ctx.user.id ? null : (
+          <span className="flex justify-end gap-1">
+            <Btn variant="secondary" onClick={() => act((db) => setUserActive(db, u.id, !u.active, ctx.user.id), { ok: u.active ? "Usuário desativado." : "Usuário reativado." })}>{u.active ? "Desativar" : "Reativar"}</Btn>
+            <ConfirmButton label="Excluir" message={`Excluir o usuário ${u.name}? Não dá para desfazer.`} onConfirm={() => act((db) => deleteUser(db, u.id, ctx.user.id), { ok: "Usuário excluído." })} />
+          </span>) },
       ]} onRow={(u) => p(to("/admin/usuarios/:id", { id: u.id }))} />
     </>
   );

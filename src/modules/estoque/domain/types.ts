@@ -42,7 +42,8 @@ export interface Product {
   code: string;
   name: string;
   unit: string;
-  recordType: "P" | "C";
+  /** P = venda, M = material de consumo, S = serviço, C = ativo imobilizado. */
+  recordType: "P" | "M" | "S" | "C";
   klass: "equipamento" | "material" | "kit";
   requiresSerial: boolean;
   requiresIccid: boolean;
@@ -51,6 +52,44 @@ export interface Product {
   active: boolean;
   version: number;
   kitComponents: { productId: Id; qty: number }[];
+  groupId?: Id;
+  categoryId?: Id;
+  revenueCenterId?: Id;
+  supplierId?: Id;
+  grossWeight?: number;
+  netWeight?: number;
+  length?: number;
+  width?: number;
+  height?: number;
+  costPrice?: number;
+  salePrice?: number;
+  image?: string;
+  fiscal?: ProductFiscal;
+}
+
+/** Informações fiscais do produto, informadas pelo Fiscal/contador. */
+export interface ProductFiscal {
+  origin?: string;
+  taxFederal?: number;
+  taxState?: number;
+  taxCity?: number;
+  taxSource?: string;
+  icmsReduction?: number;
+  difal?: number;
+  pis?: number;
+  cofins?: number;
+  cstSale?: string;
+  cstLoan?: string;
+  classCode?: string;
+  assetTaxTypeId?: Id;
+}
+
+export type ListKind = "grupo" | "categoria" | "centro_receita";
+export interface ListItem {
+  id: Id;
+  kind: ListKind;
+  name: string;
+  active: boolean;
 }
 
 export interface Service {
@@ -242,6 +281,8 @@ export interface PurchaseOrder {
   requestedBy: string;
   approvedBy?: string;
   rejectReason?: string;
+  /** pessoa que recebe a demanda no Argos */
+  responsibleId?: Id;
   createdAt: string;
 }
 
@@ -259,6 +300,34 @@ export interface ImportProcess {
   rateioClosed: boolean;
   eta: string;
   documents: { name: string; type: string; at: string; by: string }[];
+  reference?: string;
+  incoterm?: string;
+  modal?: string;
+  date?: string;
+  notes?: string;
+  broker?: string;
+  /** remessas ao fornecedor; o câmbio pago é a média ponderada delas */
+  swifts?: { amount: number; rate: number }[];
+  fxDi?: number;
+  destLocationId?: Id;
+  invoices?: ImportNote[];
+  costLines?: ImportCost[];
+}
+export interface ImportNote {
+  id: Id;
+  kind: "venda" | "comodato";
+  number: string;
+  nfeKey: string;
+  items: { productId: Id; qty: number; unitValue: number; weight: number }[];
+}
+export interface ImportCost {
+  id: Id;
+  description: string;
+  value: number;
+  currency: "BRL" | "USD";
+  /** vazio = custo comum, dividido entre todas as notas */
+  noteId: Id;
+  splitBy: "valor" | "quantidade" | "peso";
 }
 
 export interface MotherCode {
@@ -434,6 +503,8 @@ export interface AssistCase {
   status: "triagem" | "reparo" | "substituicao" | "sem_defeito" | "encerrado" | "baixa";
   repairCost: number;
   createdAt: string;
+  evidence?: string;
+  photos?: string[];
 }
 
 export interface KitOrder {
@@ -454,6 +525,8 @@ export interface Chip {
   holder: "ali_sat" | "cliente";
   status: "livre" | "vinculado";
   cost: number;
+  supplierId?: Id;
+  locationId?: Id;
 }
 
 export interface Link {
@@ -576,6 +649,7 @@ export interface Db {
   companies: Company[];
   profiles: Profile[];
   products: Product[];
+  lists: ListItem[];
   services: Service[];
   customers: Customer[];
   suppliers: Supplier[];

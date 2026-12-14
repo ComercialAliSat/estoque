@@ -15,7 +15,7 @@ export const OPER_ALISAT = "u_oper_alisat";
 
 export function emptyDb(): Db {
   return {
-    companies: [], profiles: [], products: [], services: [], customers: [], suppliers: [], locations: [],
+    companies: [], profiles: [], products: [], lists: [], services: [], customers: [], suppliers: [], locations: [],
     serials: [], serialHistory: [], movements: [], auditNotes: [], inbounds: [], costAdjustments: [], orders: [], imports: [],
     motherCodes: [], invoices: [], outbounds: [], taxTypes: [], transfers: [], losses: [], reservations: [],
     returns: [], contracts: [], workOrders: [], assists: [], kitOrders: [], chips: [], links: [], inventories: [],
@@ -25,6 +25,17 @@ export function emptyDb(): Db {
     idempotency: {}, seq: 0,
   };
 }
+
+/** Listas iniciais da demonstração (editáveis em C16). */
+export const DEMO_LISTS: Db["lists"] = [
+  { id: "g_cam", kind: "grupo", name: "Câmeras", active: true },
+  { id: "g_rast", kind: "grupo", name: "Rastreadores", active: true },
+  { id: "g_ace", kind: "grupo", name: "Acessórios", active: true },
+  { id: "cat_eq", kind: "categoria", name: "Equipamento", active: true },
+  { id: "cat_ins", kind: "categoria", name: "Insumo", active: true },
+  { id: "cr_venda", kind: "centro_receita", name: "Venda de equipamentos", active: true },
+  { id: "cr_com", kind: "centro_receita", name: "Comodato", active: true },
+];
 
 export const DECISION_POINTS: Omit<DecisionPoint, "decided">[] = [
   { id: "dp_financeira", title: "Regras de venda por financeira parceira", assumed: "Tipo de tributação próprio, escolhido no editor C13.", screen: "/app/cadastros/tributacao" },
@@ -69,6 +80,8 @@ export function createSeedDb(): Db {
   prod("p_sen", "SEN-010", "Sensor de porta SP-10", "P", "equipamento", true, 6, "90318099");
   prod("p_cabo", "CAB-001", "Cabo de alimentação (metro)", "P", "material", false, 0, "85444900");
   prod("p_kit", "KIT-001", "Kit Câmera + Sensor", "P", "kit", true, 12, "85258999", [{ productId: "p_cam", qty: 1 }, { productId: "p_sen", qty: 1 }]);
+
+  db.lists = structuredClone(DEMO_LISTS);
 
   db.services.push(
     { id: "s_inst", code: "SRV-INST", name: "Instalação", kind: "instalacao", defaultPrice: 180, defaultCost: 90, active: true },
@@ -129,6 +142,18 @@ export function createSeedDb(): Db {
   startConference(db, in2.id, ADMIN);
   for (let i = 1; i <= 6; i++) scanSerial(db, in2.id, `SEN${String(i).padStart(4, "0")}`, in2.items[0].id, ADMIN);
   closeConference(db, in2.id, ADMIN);
+
+  // Rascunho de importação no formato da tela D06, para ver o cálculo do custo real
+  db.imports.push({
+    id: "imp_2", companyId: TRAXOR, reference: "Câmeras — outubro", invoiceNo: "INV-2026-002", supplierId: "f_cn", currency: "USD", fx: 5.5, fxDi: 5.4,
+    status: "aberto", costs: { freight: 0, insurance: 0, taxes: 0, expenses: 0 }, criterion: "valor", rateioClosed: false, eta: "", documents: [],
+    incoterm: "FOB", modal: "Aéreo", date: "2026-12-01", broker: "Despachante de exemplo", destLocationId: "l_dep_t", swifts: [],
+    invoices: [{ id: "n_demo", kind: "venda", number: "501", nfeKey: nfeKey(501), items: [{ productId: "p_cam", qty: 4, unitValue: 22, weight: 0.4 }] }],
+    costLines: [
+      { id: "cl_1", description: "Frete internacional", value: 40, currency: "USD", noteId: "", splitBy: "peso" },
+      { id: "cl_2", description: "Impostos e desembaraço", value: 310, currency: "BRL", noteId: "", splitBy: "valor" },
+    ],
+  });
 
   // ----- Entrada Ali Sat -----
   const in3 = createInbound(db, {

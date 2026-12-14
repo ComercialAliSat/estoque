@@ -37,13 +37,24 @@ function toError(e: { code?: string; message: string }): Error {
 
 const ACTIONS: [string, Action][] = [["can_view", "ver"], ["can_create", "criar"], ["can_edit", "editar"], ["can_approve", "aprovar"], ["can_confirm", "confirmar"], ["can_export", "exportar"]];
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+const opt = (v: unknown) => (v === null || v === undefined ? undefined : Number(v));
+
+/** false enquanto a migration 0010 não foi aplicada: o sistema funciona, mas recusa gravar os campos novos. */
+let productFieldsReady = true;
+async function loadLists(): Promise<Row[]> {
+  const { data, error } = await supabase!.from("est_lists").select("*").order("name");
+  productFieldsReady = !error || !["42P01", "PGRST205"].includes(error.code);
+  if (error && productFieldsReady) throw toError(error);
+  return (data ?? []) as Row[];
+}
 
 export async function loadRemote(): Promise<Db> {
-  const [companies, profiles, userCompanies, grants, locations, products, kits, taxTypes, productTax, serials, movements, history, notes, noteItems, log] = await Promise.all([
+  const [companies, profiles, userCompanies, grants, locations, products, kits, taxTypes, productTax, serials, movements, history, notes, noteItems, log, suppliers, lists] = await Promise.all([
     all("est_companies", "name"), all("est_profiles", "user_id"), all("est_user_companies", "user_id,company_id"), all("est_user_grants", "user_id,company_id,area"),
     all("est_locations", "name,id"), all("est_products", "code"), all("est_kit_components", "kit_product_id,component_product_id"),
     all("est_tax_types", "name,id"), all("est_product_tax", "product_id,uf"), all("est_serials", "serial"), all("est_movements", "at,id"),
     all("est_serial_history", "id"), all("est_audit_notes", "created_at,id"), all("est_audit_note_items", "note_id,line"), all("est_audit_log", "id"),
+    all("est_suppliers", "name,id"), loadLists(),
   ]);
   const db = emptyDb();
   db.uuid = true;
@@ -54,7 +65,12 @@ export async function loadRemote(): Promise<Db> {
     return { id: p.user_id, name: p.name, email: p.email, role: p.role, active: p.active, companyIds, canSeeCost: p.can_see_cost, grants: mine, areas: [...new Set(mine.map((g) => g.area))] };
   });
   db.locations = locations.map((l) => ({ id: l.id, companyId: l.company_id, name: l.name, type: l.type, responsible: l.responsible ?? "", active: l.active }));
-  db.products = products.map((p) => ({ id: p.id, code: p.code, name: p.name, unit: p.unit, recordType: p.record_type, klass: p.klass, requiresSerial: p.requires_serial, requiresIccid: p.requires_iccid, warrantyMonths: p.warranty_months, ncm: p.ncm ?? "", active: p.active, version: p.version, kitComponents: kits.filter((k) => k.kit_product_id === p.id).map((k) => ({ productId: k.component_product_id, qty: k.qty })) }));
+  db.suppliers = suppliers.map((s) => ({ id: s.id, name: s.name, country: s.country, document: s.document, currency: s.currency, terms: s.terms ?? "", active: s.active }));
+  db.lists = lists.map((l) => ({ id: l.id, kind: l.kind, name: l.name, active: l.active }));
+  db.products = products.map((p) => ({
+    groupId: p.group_id ?? undefined, categoryId: p.category_id ?? undefined, revenueCenterId: p.revenue_center_id ?? undefined, supplierId: p.supplier_id ?? undefined,
+    grossWeight: opt(p.gross_weight), netWeight: opt(p.net_weight), length: opt(p.length_cm), width: opt(p.width_cm), height: opt(p.height_cm),
+    costPrice: opt(p.cost_price), salePrice: opt(p.sale_price), image: p.image ?? undefined, fiscal: p.fiscal ?? {}, id: p.id, code: p.code, name: p.name, unit: p.unit, recordType: p.record_type, klass: p.klass, requiresSerial: p.requires_serial, requiresIccid: p.requires_iccid, warrantyMonths: p.warranty_months, ncm: p.ncm ?? "", active: p.active, version: p.version, kitComponents: kits.filter((k) => k.kit_product_id === p.id).map((k) => ({ productId: k.component_product_id, qty: k.qty })) }));
   db.taxTypes = taxTypes.map((t) => ({ id: t.id, companyId: t.company_id, name: t.name, operation: t.operation, ufFrom: t.uf_from, ufTo: t.uf_to, taxpayer: t.taxpayer, partnerFinancier: t.partner_financier, cfop: t.cfop ?? "", cst: t.cst ?? "", icms: Number(t.icms), ipi: Number(t.ipi), pis: Number(t.pis), cofins: Number(t.cofins), message: t.message ?? "", version: t.version, active: t.active }));
   db.productTax = productTax.map((t) => ({ productId: t.product_id, uf: t.uf, ncm: t.ncm ?? "", cfop: t.cfop ?? "" }));
   db.serials = serials.map((s) => ({ id: s.id, serial: s.serial, iccid: s.iccid ?? undefined, productId: s.product_id, ownerCompanyId: s.owner_company_id, locationId: s.location_id, custody: s.custody ?? "", commercial: s.commercial, technical: s.technical, inboundId: s.inbound_id ?? undefined, lotId: s.lot_id ?? undefined, cost: num(s.cost), purchasePrice: num(s.purchase_price), allocatedCost: Number(s.allocated_cost ?? 0), assignedCost: Number(s.assigned_cost ?? 0), costStatus: s.cost_status, reservationId: s.reservation_id ?? undefined, createdAt: s.created_at }));
@@ -76,7 +92,16 @@ async function upsert(table: string, rows: Row[], onConflict: string) {
 
 export async function pushRemote(before: Db, after: Db): Promise<void> {
   const c = diffDb(before, after);
-  await upsert("est_products", c.products.map((p) => ({ id: p.id, code: p.code.trim(), name: p.name.trim(), unit: p.unit, record_type: p.recordType, klass: p.klass, requires_serial: p.requiresSerial, requires_iccid: p.requiresIccid, warranty_months: p.warrantyMonths, ncm: p.ncm.replace(/\D/g, "") || null, active: p.active, version: p.version })), "id");
+  const newFields = (p: (typeof c.products)[number]) => ({
+    group_id: p.groupId ?? null, category_id: p.categoryId ?? null, revenue_center_id: p.revenueCenterId ?? null, supplier_id: p.supplierId ?? null,
+    gross_weight: p.grossWeight ?? null, net_weight: p.netWeight ?? null, length_cm: p.length ?? null, width_cm: p.width ?? null, height_cm: p.height ?? null,
+    cost_price: p.costPrice ?? null, sale_price: p.salePrice ?? null, image: p.image ?? null, fiscal: p.fiscal ?? {},
+  });
+  const usesNewFields = c.products.some((p) => p.recordType === "M" || p.recordType === "S" || Object.values(newFields(p)).some((v) => v !== null && JSON.stringify(v) !== "{}"));
+  if (!productFieldsReady && (usesNewFields || c.lists.length)) throw new DomainError("banco_desatualizado", "O banco real ainda não foi atualizado para os campos novos do produto. Nada foi gravado.");
+  await upsert("est_lists", c.lists.map((l) => ({ id: l.id, kind: l.kind, name: l.name, active: l.active })), "id");
+  await upsert("est_suppliers", c.suppliers.map((s) => ({ id: s.id, name: s.name.trim(), country: s.country, document: s.document, currency: s.currency, terms: s.terms || null, active: s.active })), "id");
+  await upsert("est_products", c.products.map((p) => ({ id: p.id, code: p.code.trim(), name: p.name.trim(), unit: p.unit, record_type: p.recordType, klass: p.klass, requires_serial: p.requiresSerial, requires_iccid: p.requiresIccid, warranty_months: p.warrantyMonths, ncm: p.ncm.replace(/\D/g, "") || null, active: p.active, version: p.version, ...(productFieldsReady ? newFields(p) : {}) })), "id");
   await upsert("est_kit_components", c.products.flatMap((p) => p.kitComponents.map((k) => ({ kit_product_id: p.id, component_product_id: k.productId, qty: k.qty }))), "kit_product_id,component_product_id");
   await upsert("est_locations", c.locations.map((l) => ({ id: l.id, company_id: l.companyId, name: l.name.trim(), type: l.type, responsible: l.responsible || null, active: l.active })), "id");
   await upsert("est_tax_types", c.taxTypes.map((t) => ({ id: t.id, company_id: t.companyId, name: t.name, operation: t.operation, uf_from: t.ufFrom, uf_to: t.ufTo, taxpayer: t.taxpayer, partner_financier: t.partnerFinancier, cfop: t.cfop, cst: t.cst, icms: t.icms, ipi: t.ipi, pis: t.pis, cofins: t.cofins, message: t.message, version: t.version, active: t.active })), "id");

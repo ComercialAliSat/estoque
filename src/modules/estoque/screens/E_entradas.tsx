@@ -10,6 +10,7 @@ import {
   reverseInbound, scanSerial, setLotPrice, setSerialPrice, startConference, undoScan, validateNfeKey,
 } from "../domain/inbound";
 import { resolveScan } from "../domain/mothercode";
+import { parseNfeXml } from "../domain/nfe";
 import { parseCsv } from "../domain/sheets";
 import type { Db, Inbound } from "../domain/types";
 import { brl, dt, download } from "../format";
@@ -52,22 +53,6 @@ function E01() {
 
 // ---- E02 ----
 interface DraftItem { code: string; name: string; productId: string; qty: number; unitPrice: string; weight: number }
-function parseNfeXml(xml: string): { key: string; destCnpj: string; items: DraftItem[] } | null {
-  try {
-    const doc = new DOMParser().parseFromString(xml, "application/xml");
-    if (doc.querySelector("parsererror")) return null;
-    const inf = doc.getElementsByTagName("infNFe")[0];
-    const key = (inf?.getAttribute("Id") ?? doc.getElementsByTagName("chNFe")[0]?.textContent ?? "").replace(/\D/g, "");
-    const destCnpj = (doc.getElementsByTagName("dest")[0]?.getElementsByTagName("CNPJ")[0]?.textContent ?? "").replace(/\D/g, "");
-    const items = Array.from(doc.getElementsByTagName("det")).map((d) => ({
-      code: d.getElementsByTagName("cProd")[0]?.textContent ?? "", name: d.getElementsByTagName("xProd")[0]?.textContent ?? "",
-      productId: "", qty: Number(d.getElementsByTagName("qCom")[0]?.textContent ?? 0), unitPrice: d.getElementsByTagName("vUnCom")[0]?.textContent ?? "", weight: 0,
-    }));
-    if (!key || items.length === 0) return null;
-    return { key, destCnpj, items };
-  } catch { return null; }
-}
-
 function E02() {
   const ctx = useCtx();
   const act = useAct();
@@ -91,7 +76,7 @@ function E02() {
     if (!r) return setMsg("XML inválido: não foi possível ler a chave e os itens.");
     if (r.destCnpj && ctx.company && r.destCnpj !== ctx.company.cnpj.replace(/\D/g, "")) return setMsg("O destinatário da nota não é o CNPJ da empresa atual.");
     setKey(r.key);
-    setItems(r.items.map((it) => ({ ...it, productId: ctx.db.products.find((x) => x.code === it.code)?.id ?? "" })));
+    setItems(r.items.map((it) => ({ ...it, productId: ctx.db.products.find((x) => x.code === it.code)?.id ?? "", weight: 0 })));
     setMsg(`XML lido: ${r.items.length} item(ns). Vincule os produtos que faltam.`);
   };
   const consult = () => setMsg("A chave sozinha não traz os itens (provedor simulado). Lance os itens à mão ou envie o XML.");
@@ -122,7 +107,7 @@ function E02() {
         {items.map((it, i) => (
           <div key={i} className="mb-2 grid gap-2 sm:grid-cols-[1fr_1fr_90px_130px_auto]">
             <Input aria-label="Descrição" placeholder="Descrição da nota" value={it.name} onChange={(e) => upd(i, { name: e.target.value })} />
-            <Select aria-label="Produto do cadastro" value={it.productId} onChange={(e) => upd(i, { productId: e.target.value })}><option value="">Vincular produto…</option>{ctx.db.products.filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</Select>
+            <Select aria-label="Produto do cadastro" value={it.productId} onChange={(e) => upd(i, { productId: e.target.value })}><option value="">Vincular produto…</option>{ctx.db.products.filter((x) => x.active && x.recordType !== "S").map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</Select>
             <Input aria-label="Quantidade" type="number" min={1} value={it.qty} onChange={(e) => upd(i, { qty: Number(e.target.value) })} />
             {ctx.seeCost ? <Input aria-label="Preço unitário" type="number" min={0} step="0.01" placeholder="Preço" value={it.unitPrice} onChange={(e) => upd(i, { unitPrice: e.target.value })} /> : <Badge>preço: administrador</Badge>}
             <Btn variant="ghost" disabled={items.length === 1} onClick={() => setItems(items.filter((_, k) => k !== i))}>Remover</Btn>

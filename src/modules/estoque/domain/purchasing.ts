@@ -7,6 +7,7 @@ export interface OrderInput {
   supplierId: Id;
   currency: string;
   items: { productId: Id; qty: number; unitPrice: number }[];
+  responsibleId?: Id;
 }
 
 function validate(input: OrderInput) {
@@ -39,8 +40,22 @@ export function saveOrder(db: Db, input: OrderInput, submit: boolean, by: string
   o.requestedBy = by;
   o.rejectReason = undefined;
   o.status = submit ? "aguardando" : "rascunho";
+  o.responsibleId = input.responsibleId;
+  if (submit && o.responsibleId) createDemand(db, o);
   audit(db, by, submit ? "pedido.enviado" : "pedido.rascunho", o.id, o.companyId);
   return o;
+}
+
+/** Demanda para o responsável no Argos + e-mail. Fica na fila até a integração ser ligada: nada é enviado daqui. */
+function createDemand(db: Db, o: PurchaseOrder) {
+  const key = `demanda-pedido:${o.id}`;
+  if (db.events.some((e) => e.idempotencyKey === key)) return;
+  const person = db.profiles.find((x) => x.id === o.responsibleId);
+  db.events.push({
+    id: nextId(db, "evt"), system: "argos", type: "demanda.pedido_compra", idempotencyKey: key,
+    payload: { orderId: o.id, number: o.number, responsibleId: o.responsibleId, email: person?.email },
+    status: "recebido", attempts: 0, at: nowIso(),
+  });
 }
 
 /** Quem pede não aprova o próprio pedido; aprovação por administrador; rejeição exige motivo. */

@@ -20,3 +20,12 @@ Formato: data · dúvida · escolha · motivo.
 - 2026-11-08 · Preço de compra ausente (nulo) no lote ou na série. · Permitido no rascunho; bloqueia iniciar a conferência (lote) e fechar (série), conforme RN-020 e E03. · Cobre o caso de XML sem preço.
 - 2026-11-08 · Modo offline da conferência. · Leituras sem internet ficam em localStorage e sobem ao reconectar, com nova validação; fechar exige internet. · Pedido na especificação; sem teste automatizado de reconexão.
 - 2026-12-02 · Retirada de telas pedida pelo cliente. · Saem I07, K05, L01 a L03, M03, N07, N08, N10, N11 (114 telas). Custo, depreciação e payback ficam por série no contrato (I05). Parâmetros seguem nos valores padrão (sem tela); exportações continuam registradas na auditoria (N09). · Pedido direto do cliente.
+
+## Ajustes pedidos após o primeiro teste (14/12/2026)
+
+- Clientes (C05 a C07) saíram: o cadastro é do Argos. Os dados continuam na demonstração até a integração existir.
+- Custos da importação passaram para dentro da D06 (a D08 saiu). Ao lançar, cada nota vira uma entrada com o custo real por unidade, aguardando a leitura das séries. Tributos recuperáveis (lucro real) entram no custo se forem lançados: confirmar com o contador.
+- Relatórios de estoque (H07) unidos à posição (H01).
+- Demanda no Argos e e-mail do pedido de compra ficam na fila de eventos; nada é enviado até a integração ser ligada.
+- Leitura de documentos por IA na importação: não implementada (precisa de função no servidor e chave de API). Há leitura do XML e da chave da NF-e.
+- Publicação: mesma conta Cloudflare do rastreamento, em projeto Pages separado.

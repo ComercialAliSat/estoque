@@ -393,7 +393,7 @@ export function finalizeWorkOrder(db: Db, woId: Id, by: string) {
   return wo;
 }
 
-export function openAssist(db: Db, input: { companyId: Id; serial: string; defect: string }, by: string): AssistCase {
+export function openAssist(db: Db, input: { companyId: Id; serial: string; defect: string; evidence?: string; photos?: string[] }, by: string): AssistCase {
   if (!input.defect.trim()) throw new DomainError("defeito", "Descreva o defeito.");
   const s = mustSerial(db, input.serial);
   const prod = db.products.find((p) => p.id === s.productId);
@@ -404,7 +404,7 @@ export function openAssist(db: Db, input: { companyId: Id; serial: string; defec
   const c: AssistCase = {
     id: nextId(db, "ast"), companyId: input.companyId, serial: s.serial, defect: input.defect,
     warrantyUntil: prod?.warrantyMonths ? until.toISOString().slice(0, 10) : null,
-    status: "triagem", repairCost: 0, createdAt: nowIso(),
+    status: "triagem", repairCost: 0, createdAt: nowIso(), evidence: input.evidence, photos: input.photos ?? [],
   };
   // Item fica em quarentena (não aparece como disponível)
   updateSerial(db, s, { technical: "defeito", ...(s.commercial === "disponivel" ? { locationId: q } : {}) }, by, c.id);
@@ -479,7 +479,7 @@ export function buildKitUnit(db: Db, orderId: Id, kitSerial: string, componentSe
 
 const ICCID_RE = /^\d{19,20}$/;
 
-export function addChips(db: Db, companyId: Id, rows: { iccid: string; operator: string; plan: string; cost: number; holder?: Chip["holder"] }[]) {
+export function addChips(db: Db, companyId: Id, rows: { iccid: string; operator: string; plan: string; cost: number; holder?: Chip["holder"]; supplierId?: Id; locationId?: Id }[]) {
   const errors: string[] = [];
   const seen = new Set<string>();
   for (const r of rows) {
@@ -492,7 +492,7 @@ export function addChips(db: Db, companyId: Id, rows: { iccid: string; operator:
   for (const r of rows) {
     db.chips.push({
       id: nextId(db, "chip"), companyId, iccid: r.iccid.replace(/\s/g, ""), operator: r.operator, plan: r.plan,
-      holder: r.holder ?? "ali_sat", status: "livre", cost: r.cost,
+      holder: r.holder ?? "ali_sat", status: "livre", cost: r.cost, supplierId: r.supplierId, locationId: r.locationId,
     });
   }
 }

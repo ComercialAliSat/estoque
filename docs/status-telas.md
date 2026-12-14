@@ -130,3 +130,5 @@ Todas as fases (0 a 6) foram percorridas. Nada ficou travado por falta de tempo.
 
 ## Retiradas a pedido (2026-12-02)
 I07 Relatório de comodato, K05 Inutilização (existem perdas e baixas), L01 a L03 (Gestão: custo e margem não serão usados aqui), M03 Fila de eventos, N07/N08 Importação do H-Control, N10 Exportações e N11 Parâmetros. Custo, depreciação e payback passaram para o item de equipamento do contrato (I05), por número de série. A margem por venda fica no CRM, com o custo por série informado pelo estoque (M02).
+
+> Atualização de 14/12/2026: saíram C05, C06, C07, D08 e H07 e entrou a C16; são 113 telas. Veja o fim de `decisions.md`.

@@ -27,7 +27,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={{ ok: (m) => push("ok", m), err: (m) => push("err", m) }}>
       {children}
-      <div className="fixed bottom-4 right-4 z-50 flex max-w-sm flex-col gap-2" role="status" aria-live="polite">
+      <div className="no-print fixed bottom-4 right-4 z-50 flex max-w-sm flex-col gap-2" role="status" aria-live="polite">
         {items.map((i) => (
           <div key={i.id} className={`rounded-lg px-4 py-3 text-sm shadow-lg ${i.kind === "ok" ? "bg-emerald-700 text-white" : "bg-red-700 text-white"}`}>
             {i.text}
@@ -107,7 +107,7 @@ export function PageHeader({ code, title, subtitle, actions }: { code: string; t
         <h1 className="text-xl font-semibold text-slate-900">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-slate-600">{subtitle}</p>}
       </div>
-      <div className="flex flex-wrap gap-2">{actions}</div>
+      <div className="no-print flex flex-wrap gap-2">{actions}</div>
     </div>
   );
 }

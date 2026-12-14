@@ -9,6 +9,9 @@ import { dt } from "../format";
 import { p, to } from "../routes";
 import { useCtx } from "../session";
 
+/** Abre a tela de etiquetas já com os códigos escolhidos e a janela de impressão. */
+const labelUrl = (ids: string[]) => p(`/estoque/etiquetas?tipo=mae&id=${ids.join(",")}&imprimir=1`);
+
 // ---- F01 ----
 function F01() {
   const ctx = useCtx();
@@ -19,7 +22,7 @@ function F01() {
       {ctx.readOnly && <ReadOnlyBanner />}
       <DataTable rows={rows} cols={[
         { h: "Código", cell: (m) => <span className="font-mono">{m.token}</span> }, { h: "Caixa", cell: (m) => m.box },
-        { h: "Produto", cell: (m) => ctx.db.products.find((x) => x.id === m.productId)?.name }, { h: "Quantidade", cell: (m) => m.serials.length, right: true }, { h: "Situação", cell: (m) => <StatusBadge s={m.status} /> },
+        { h: "Produto", cell: (m) => ctx.db.products.find((x) => x.id === m.productId)?.name }, { h: "Quantidade", cell: (m) => m.serials.length, right: true }, { h: "Situação", cell: (m) => <StatusBadge s={m.status} /> }, { h: "", cell: (m) => <LinkBtn to={labelUrl([m.id])}>Imprimir etiqueta</LinkBtn> },
       ]} onRow={(m) => p(to("/codigos-mae/:id", { id: m.id }))} empty={<Empty text="Nenhum código-mãe." action={<LinkBtn variant="primary" to={p("/codigos-mae/novo")}>Novo código-mãe</LinkBtn>} />} />
     </>
   );
@@ -35,6 +38,7 @@ function F02() {
   const [box, setBox] = useState(prev.box ?? "");
   const [productId, setProductId] = useState(prev.productId ?? "");
   const toast = useToast();
+  const act = useAct();
   const { unique, duplicates } = parseSerialList(text);
   const available = ctx.db.serials.filter((s) => ctx.companyIds.includes(s.ownerCompanyId) && s.locationId && (!productId || s.productId === productId)).slice(0, 60);
   const go = () => {
@@ -42,6 +46,14 @@ function F02() {
     if (!box.trim()) return toast.err("Informe a caixa ou lote.");
     if (unique.length === 0) return toast.err("Informe as séries.");
     nav(p("/codigos-mae/revisao"), { state: { text, box, productId } });
+  };
+  const printNow = () => {
+    if (!productId) return toast.err("Escolha o produto.");
+    if (!box.trim()) return toast.err("Informe a caixa ou lote.");
+    if (unique.length === 0) return toast.err("Informe as séries.");
+    const invalid = previewMotherCode(ctx.db, unique).invalid;
+    if (invalid.length) return toast.err(`Séries inexistentes: ${invalid.slice(0, 5).join(", ")}`);
+    act((db) => generateMotherCodes(db, { companyId: ctx.company!.id, productId, box, serials: unique }), { ok: "Código-mãe gerado.", go: (r) => labelUrl(r.map((x) => x.id)) });
   };
   return (
     <>
@@ -59,7 +71,7 @@ function F02() {
           <details className="mt-3"><summary className="cursor-pointer text-sm text-sky-800">Escolher entre séries cadastradas ({available.length})</summary>
             <div className="mt-2 flex flex-wrap gap-2">{available.map((s) => <button key={s.id} type="button" className={`rounded border px-2 py-1 font-mono text-xs ${unique.includes(s.serial) ? "border-sky-600 bg-sky-50" : "border-slate-300"}`} onClick={() => setText(unique.includes(s.serial) ? unique.filter((x) => x !== s.serial).join("\n") : [...unique, s.serial].join("\n"))}>{s.serial}</button>)}</div></details>
         )}
-        <div className="mt-4 flex gap-2"><Btn onClick={go} disabled={ctx.readOnly}>Conferir lista</Btn><LinkBtn to={p("/codigos-mae")}>Cancelar</LinkBtn></div>
+        <div className="mt-4 flex gap-2"><Btn onClick={printNow} disabled={ctx.readOnly || !ctx.company}>Gerar e imprimir etiqueta</Btn><Btn variant="secondary" onClick={go} disabled={ctx.readOnly}>Conferir lista antes</Btn><LinkBtn to={p("/codigos-mae")}>Cancelar</LinkBtn></div>
       </Card>
     </>
   );
@@ -86,6 +98,7 @@ function F03() {
         {pv.inOtherCode.length > 0 && <p className="mt-3 text-sm text-amber-800">Atenção: {pv.inOtherCode.length} série(s) já estão em outro código-mãe ativo: {pv.inOtherCode.slice(0, 5).join(", ")}.</p>}
         <div className="mt-4 flex gap-2">
           <Btn disabled={blocking || ctx.readOnly} onClick={() => act((db) => generateMotherCodes(db, { companyId: ctx.company!.id, productId: st.productId!, box: st.box!, serials: unique }), { ok: "Código-mãe gerado.", go: (r) => p(to("/codigos-mae/:id", { id: r[0].id })) })}>Gerar</Btn>
+          <Btn disabled={blocking || ctx.readOnly} onClick={() => act((db) => generateMotherCodes(db, { companyId: ctx.company!.id, productId: st.productId!, box: st.box!, serials: unique }), { ok: "Código-mãe gerado.", go: (r) => labelUrl(r.map((x) => x.id)) })}>Gerar e imprimir etiqueta</Btn>
           <Btn variant="secondary" onClick={() => nav(p("/codigos-mae/novo"), { state: st })}>Corrigir</Btn>
         </div>
       </Card>
@@ -104,7 +117,7 @@ function F04() {
   return (
     <>
       <PageHeader code="F04" title={`Código-mãe ${m.box}`} subtitle={<StatusBadge s={m.status} />} actions={<>
-        <LinkBtn to={p(`/estoque/etiquetas?tipo=mae&id=${m.id}`)}>Imprimir etiqueta</LinkBtn>
+        <LinkBtn variant="primary" to={labelUrl([m.id])}>Imprimir etiqueta</LinkBtn>
         <Btn variant="secondary" onClick={async () => { try { await navigator.clipboard.writeText(m.token); toast.ok("Código copiado."); } catch { toast.err("Não foi possível copiar."); } }}>Copiar código digital</Btn>
         <LinkBtn to={p("/leitura")}>Ler agora</LinkBtn>
         {m.status === "ativo" && <ConfirmButton label="Cancelar código" message="Cancelar este código-mãe? Ele continua visível como cancelado." disabled={ctx.readOnly} onConfirm={() => act((db) => cancelMotherCode(db, m.id), { ok: "Código cancelado.", go: p("/codigos-mae") })} />}
@@ -179,7 +192,7 @@ function F06() {
   const [sp] = useSearchParams();
   const [type, setType] = useState(sp.get("tipo") ?? "serie");
   const [size, setSize] = useState("60x40");
-  const [picked, setPicked] = useState<string[]>(sp.get("id") ? [sp.get("id")!] : []);
+  const [picked, setPicked] = useState<string[]>(sp.get("id")?.split(",") ?? []);
   const [reason, setReason] = useState("");
   const toggle = (k: string) => setPicked(picked.includes(k) ? picked.filter((x) => x !== k) : [...picked, k]);
   const options: { k: string; label: string; code: string; sub: string }[] =
@@ -188,11 +201,19 @@ function F06() {
     : type === "local" ? ctx.db.locations.filter((l) => ctx.companyIds.includes(l.companyId)).map((l) => ({ k: l.id, label: l.name, code: `LOC-${l.id.toUpperCase().replace(/_/g, "-")}`, sub: l.type }))
     : ctx.db.motherCodes.filter((m) => ctx.companyIds.includes(m.companyId)).map((m) => ({ k: m.id, label: m.box, code: m.token, sub: `${m.serials.length} séries` }));
   const sel = options.filter((o) => picked.includes(o.k));
+  const printed = useRef(false);
+  const autoPrint = sp.get("imprimir") === "1" && sel.length > 0;
+  useEffect(() => {
+    if (!autoPrint || printed.current) return;
+    printed.current = true;
+    const t = setTimeout(() => window.print(), 400);
+    return () => { clearTimeout(t); printed.current = false; };
+  }, [autoPrint]);
   const [w] = size.split("x");
   return (
     <>
-      <PageHeader code="F06" title="Etiquetas" subtitle="Modelo da impressora ainda a confirmar (B04): usa a impressão do navegador. Código de barras Code 39; teste com o leitor real pendente."
-        actions={<><Btn variant="secondary" onClick={() => window.print()} disabled={sel.length === 0}>Visualizar / Imprimir</Btn><Btn variant="secondary" onClick={() => window.print()} disabled={sel.length === 0}>Salvar PDF</Btn></>} />
+      <div className="no-print"><PageHeader code="F06" title="Etiquetas" subtitle="Modelo da impressora ainda a confirmar (B04): usa a impressão do navegador. Código de barras Code 39; teste com o leitor real pendente."
+        actions={<><Btn variant="secondary" onClick={() => window.print()} disabled={sel.length === 0}>Visualizar / Imprimir</Btn><Btn variant="secondary" onClick={() => window.print()} disabled={sel.length === 0}>Salvar PDF</Btn></>} /></div>
       <div className="no-print">
         <Card>
           <div className="grid gap-3 sm:grid-cols-3">

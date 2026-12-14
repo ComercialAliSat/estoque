@@ -1,3 +1,4 @@
+import { shrinkImage } from "../lib/image";
 import { useState, type ComponentType } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -11,7 +12,7 @@ import {
 } from "../domain/logistics";
 import { eligibilityProblem, quarantineLocation } from "../domain/sales";
 import { parseCsv } from "../domain/sheets";
-import type { Db } from "../domain/types";
+import type { Chip, Db } from "../domain/types";
 import { getArgos } from "../integrations/argos";
 import { brl, dt } from "../format";
 import { p, to } from "../routes";
@@ -217,6 +218,29 @@ function J07() {
   );
 }
 
+/** Fotos do chamado: miniaturas e envio. */
+function Photos({ photos, onChange, disabled }: { photos: string[]; onChange: (next: string[]) => void; disabled?: boolean }) {
+  const toast = useToast();
+  return (
+    <div>
+      <div className="mb-2 flex flex-wrap gap-2">
+        {photos.map((src, i) => (
+          <figure key={i} className="text-center">
+            <a href={src} download={`foto-${i + 1}.jpg`}><img src={src} alt={`Foto ${i + 1}`} className="h-28 w-28 rounded-lg border border-slate-200 object-cover" /></a>
+            {!disabled && <Btn variant="ghost" onClick={() => onChange(photos.filter((_, k) => k !== i))}>remover</Btn>}
+          </figure>
+        ))}
+        {photos.length === 0 && <p className="text-sm text-slate-500">Nenhuma foto.</p>}
+      </div>
+      {!disabled && <input type="file" accept="image/*" multiple aria-label="Adicionar fotos" className="text-sm" onChange={async (e) => {
+        const files = Array.from(e.target.files ?? []);
+        e.target.value = "";
+        try { onChange([...photos, ...(await Promise.all(files.map((x) => shrinkImage(x))))]); } catch { toast.err("Não foi possível ler a foto."); }
+      }} />}
+    </div>
+  );
+}
+
 // ---- J08 ----
 function J08() {
   const ctx = useCtx();
@@ -236,6 +260,7 @@ function J09() {
   const nav = useNavigate();
   const [sp] = useSearchParams();
   const [f, setF] = useState({ serial: sp.get("serie") ?? "", defect: "", evidence: "" });
+  const [photos, setPhotos] = useState<string[]>([]);
   return (
     <>
       <PageHeader code="J09" title="Abrir chamado" subtitle="Série obrigatória. Garantia de 12 meses (câmeras) contada da venda, do comodato ou da instalação." />
@@ -243,9 +268,10 @@ function J09() {
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Série"><Input className="font-mono" value={f.serial} onChange={(e) => setF({ ...f, serial: e.target.value })} /></Field>
           <Field label="Defeito"><Input value={f.defect} onChange={(e) => setF({ ...f, defect: e.target.value })} /></Field>
-          <Field label="Evidências (descrição ou arquivo)"><Input value={f.evidence} onChange={(e) => setF({ ...f, evidence: e.target.value })} /></Field>
+          <Field label="Evidências (descrição)"><Input value={f.evidence} onChange={(e) => setF({ ...f, evidence: e.target.value })} /></Field>
         </div>
-        <div className="mt-4 flex gap-2"><Btn disabled={ctx.readOnly || !ctx.company} onClick={() => act((db) => openAssist(db, { companyId: ctx.company!.id, serial: f.serial, defect: f.defect }, ctx.user.id), { ok: "Chamado aberto; item em quarentena.", go: (a) => p(to("/assistencia/:id", { id: a.id })) })}>Salvar</Btn><Btn variant="secondary" onClick={() => nav(p("/assistencia"))}>Cancelar</Btn></div>
+        <div className="mt-3"><h3 className="mb-1 text-sm font-medium text-slate-700">Fotos</h3><Photos photos={photos} onChange={setPhotos} /></div>
+        <div className="mt-4 flex gap-2"><Btn disabled={ctx.readOnly || !ctx.company} onClick={() => act((db) => openAssist(db, { companyId: ctx.company!.id, serial: f.serial, defect: f.defect, evidence: f.evidence, photos }, ctx.user.id), { ok: "Chamado aberto; item em quarentena.", go: (a) => p(to("/assistencia/:id", { id: a.id })) })}>Salvar</Btn><Btn variant="secondary" onClick={() => nav(p("/assistencia"))}>Cancelar</Btn></div>
       </Card>
     </>
   );
@@ -272,6 +298,10 @@ function J10() {
           <Btn variant="secondary" disabled={ctx.readOnly} onClick={() => go("sem_defeito", "/assistencia/:id/encerrar")}>Sem defeito</Btn>
           <LinkBtn to={p(`/estoque/perdas`)}>Dar baixa</LinkBtn>
         </div></Card>
+      <Card title="Evidências e fotos" className="mt-3">
+        {a.evidence && <p className="mb-2 text-sm">{a.evidence}</p>}
+        <Photos photos={a.photos ?? []} disabled={ctx.readOnly} onChange={(next) => act((db) => { db.assists.find((x) => x.id === a.id)!.photos = next; })} />
+      </Card>
     </>
   );
 }
@@ -444,13 +474,20 @@ function J16() {
 }
 
 // ---- J17 / J18 / J19 ----
+/** Onde o chip está: vinculado a um veículo/equipamento ou guardado num local. */
+function chipWhere(db: Db, c: Chip) {
+  const link = db.links.find((l) => l.iccid === c.iccid && l.to === null);
+  if (link) return link.plate ? `Veículo ${link.plate} (equipamento ${link.serial})` : `Equipamento ${link.serial}`;
+  return db.locations.find((l) => l.id === c.locationId)?.name ?? "Não informado";
+}
+const chipSupplier = (db: Db, c: Chip) => db.suppliers.find((s) => s.id === c.supplierId)?.name ?? "—";
 function J17() {
   const ctx = useCtx();
   const rows = ctx.db.chips.filter((c) => ctx.companyIds.includes(c.companyId));
   return (
     <>
       <PageHeader code="J17" title="Chips" actions={!ctx.readOnly && ctx.can("operacoes", "criar") ? <LinkBtn variant="primary" to={p("/operacao/chips/novo")}>Entrada de chips</LinkBtn> : undefined} />
-      <DataTable rows={rows} cols={[{ h: "ICCID", cell: (c) => <span className="font-mono">{c.iccid}</span> }, { h: "Operadora", cell: (c) => c.operator }, { h: "Plano", cell: (c) => c.plan }, { h: "Titular", cell: (c) => (c.holder === "ali_sat" ? "Ali Sat" : "Cliente") }, { h: "Situação", cell: (c) => <StatusBadge s={c.status} /> }, ...(ctx.seeCost ? [{ h: "Custo", cell: (c: (typeof rows)[number]) => brl(c.cost), right: true }] : [])]} onRow={(c) => p(to("/operacao/chips/:id", { id: c.id }))} empty={<Empty text="Nenhum chip." />} />
+      <DataTable rows={rows} cols={[{ h: "ICCID", cell: (c) => <span className="font-mono">{c.iccid}</span> }, { h: "Operadora", cell: (c) => c.operator }, { h: "Fornecedor", cell: (c) => chipSupplier(ctx.db, c) }, { h: "Onde está", cell: (c) => chipWhere(ctx.db, c) }, { h: "Plano", cell: (c) => c.plan }, { h: "Titular", cell: (c) => (c.holder === "ali_sat" ? "Ali Sat" : "Cliente") }, { h: "Situação", cell: (c) => <StatusBadge s={c.status} /> }, ...(ctx.seeCost ? [{ h: "Custo", cell: (c: (typeof rows)[number]) => brl(c.cost), right: true }] : [])]} onRow={(c) => p(to("/operacao/chips/:id", { id: c.id }))} empty={<Empty text="Nenhum chip." />} />
     </>
   );
 }
@@ -463,7 +500,7 @@ function J18() {
   return (
     <>
       <PageHeader code="J18" title={`Chip ${c.iccid}`} subtitle={<StatusBadge s={c.status} />} actions={<><LinkBtn to={p("/operacao/plataformas/vinculo")}>Vincular ou trocar</LinkBtn><LinkBtn to={p("/operacao/chips")}>Voltar</LinkBtn></>} />
-      <Card><KV items={[["Operadora", c.operator], ["Plano", c.plan], ["Titular", c.holder === "ali_sat" ? "Ali Sat" : "Cliente"], ...(ctx.seeCost ? ([["Custo", brl(c.cost)]] as [string, string][]) : [])]} /></Card>
+      <Card><KV items={[["Operadora", c.operator], ["Fornecedor", chipSupplier(ctx.db, c)], ["Onde está", chipWhere(ctx.db, c)], ["Plano", c.plan], ["Titular", c.holder === "ali_sat" ? "Ali Sat" : "Cliente"], ...(ctx.seeCost ? ([["Custo", brl(c.cost)]] as [string, string][]) : [])]} /></Card>
       <Card title="Vínculos (desvincular não apaga o histórico)" className="mt-3"><DataTable rows={links} cols={[{ h: "Equipamento", cell: (l) => l.serial }, { h: "Plataforma", cell: (l) => l.platform }, { h: "Placa", cell: (l) => l.plate }, { h: "Início", cell: (l) => dt(l.from) }, { h: "Fim", cell: (l) => (l.to ? dt(l.to) : "vigente") }]} onRow={(l) => p(to("/estoque/equipamentos/:id", { id: findSerial(ctx.db, l.serial)?.id ?? "" }))} empty={<p className="text-sm text-slate-500">Sem vínculos.</p>} /></Card>
     </>
   );
@@ -472,7 +509,7 @@ function J19() {
   const ctx = useCtx();
   const act = useAct();
   const [text, setText] = useState("");
-  const [meta, setMeta] = useState({ operator: "", plan: "", cost: "", holder: "ali_sat" as "ali_sat" | "cliente" });
+  const [meta, setMeta] = useState({ operator: "", plan: "", cost: "", holder: "ali_sat" as "ali_sat" | "cliente", supplierId: "", locationId: "" });
   const ids = text.trim() ? parseCsv(text.replace(/[\s,;]+/g, "\n")).map((r) => r[0]).filter((x) => x && !/^iccid/i.test(x)) : [];
   const seen = new Set<string>();
   const check = ids.map((i) => { const dup = seen.has(i) || ctx.db.chips.some((c) => c.iccid === i); seen.add(i); return { i, err: !/^\d{19,20}$/.test(i) ? "formato inválido" : dup ? "duplicado" : "" }; });
@@ -482,6 +519,8 @@ function J19() {
       <PageHeader code="J19" title="Entrada de chips" subtitle="ICCID duplicado ou com formato inválido é recusado." />
       <Card>
         <div className="grid gap-3 sm:grid-cols-4">
+          <Field label="Fornecedor" className="sm:col-span-2"><Select value={meta.supplierId} onChange={(e) => setMeta({ ...meta, supplierId: e.target.value })}><option value="">Escolha…</option>{ctx.db.suppliers.filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
+          <Field label="Onde ficam guardados" className="sm:col-span-2"><Select value={meta.locationId} onChange={(e) => setMeta({ ...meta, locationId: e.target.value })}><option value="">Escolha…</option>{ctx.db.locations.filter((l) => l.companyId === ctx.company?.id && l.active).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select></Field>
           <Field label="Operadora"><Input value={meta.operator} onChange={(e) => setMeta({ ...meta, operator: e.target.value })} /></Field>
           <Field label="Plano / lote"><Input value={meta.plan} onChange={(e) => setMeta({ ...meta, plan: e.target.value })} /></Field>
           {ctx.seeCost && <Field label="Custo (R$)"><Input type="number" min={0} step="0.01" value={meta.cost} onChange={(e) => setMeta({ ...meta, cost: e.target.value })} /></Field>}
@@ -490,7 +529,7 @@ function J19() {
         <Field label="ICCIDs (um por linha, colados ou de CSV)" className="mt-3"><Textarea rows={5} className="font-mono" value={text} onChange={(e) => setText(e.target.value)} /></Field>
         <input type="file" accept=".csv,.txt" className="mt-2 text-sm" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setText(await f.text()); }} />
         {check.length > 0 && <p className="mt-2 text-sm">{check.length - bad.length} válido(s), <span className="text-red-700">{bad.length} com erro</span>{bad.slice(0, 5).map((b) => ` · ${b.i}: ${b.err}`)}</p>}
-        <div className="mt-4 flex gap-2"><Btn disabled={ctx.readOnly || check.length === 0 || bad.length > 0} onClick={() => act((db) => addChips(db, ctx.company!.id, ids.map((i) => ({ iccid: i, operator: meta.operator, plan: meta.plan, cost: Number(meta.cost) || 0, holder: meta.holder }))), { ok: `${ids.length} chip(s) cadastrados.`, go: p("/operacao/chips") })}>Salvar</Btn><LinkBtn to={p("/operacao/chips")}>Cancelar</LinkBtn></div>
+        <div className="mt-4 flex gap-2"><Btn disabled={ctx.readOnly || check.length === 0 || bad.length > 0} onClick={() => act((db) => addChips(db, ctx.company!.id, ids.map((i) => ({ iccid: i, operator: meta.operator, plan: meta.plan, cost: Number(meta.cost) || 0, holder: meta.holder, supplierId: meta.supplierId || undefined, locationId: meta.locationId || undefined }))), { ok: `${ids.length} chip(s) cadastrados.`, go: p("/operacao/chips") })}>Salvar</Btn><LinkBtn to={p("/operacao/chips")}>Cancelar</LinkBtn></div>
       </Card>
     </>
   );

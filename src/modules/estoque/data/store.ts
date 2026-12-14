@@ -6,7 +6,7 @@ import { DomainError, atomic } from "../domain/core";
 import type { Db } from "../domain/types";
 import { REMOTE } from "./mode";
 import { loadRemote, pushRemote } from "./remote";
-import { createSeedDb, emptyDb } from "./seed";
+import { DEMO_LISTS, createSeedDb, emptyDb } from "./seed";
 
 const KEY = "estoque.demo.db.v1";
 let db: Db = REMOTE ? emptyDb() : load();
@@ -17,8 +17,8 @@ const listeners = new Set<() => void>();
 function load(): Db {
   try {
     const raw = typeof localStorage !== "undefined" ? localStorage.getItem(KEY) : null;
-    // auditNotes: campo novo; dados salvos antes dele continuam valendo.
-    if (raw) return { auditNotes: [], ...(JSON.parse(raw) as Partial<Db>) } as Db;
+    // campos novos: dados salvos antes deles continuam valendo.
+    if (raw) return { auditNotes: [], lists: structuredClone(DEMO_LISTS), ...(JSON.parse(raw) as Partial<Db>) } as Db;
   } catch {
     /* ignora: cai no seed */
   }

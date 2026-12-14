@@ -2,7 +2,7 @@
 
 Base do sistema de estoque do Grupo Ali Sat: React + Vite + TypeScript, Tailwind, Supabase (migrations com RLS prontas). Em português do Brasil, para computador e tablet.
 
-> **Estado atual:** funciona em **modo demonstração** (dados simulados no navegador, autenticação e NF-e simuladas). As 114 telas existem; veja `docs/status-telas.md` para o que está pronto e parcial. A camada Supabase está escrita (`supabase/migrations`), mas ainda não foi executada contra um banco real.
+> **Estado atual:** funciona em **modo demonstração** (dados simulados no navegador, autenticação e NF-e simuladas). As 113 telas existem; veja `docs/status-telas.md` para o que está pronto e parcial. Cadastros, posição e notas de auditoria já podem gravar no Supabase (`VITE_ESTOQUE_DATA_MODE=supabase`); a migration 0010 precisa estar aplicada para os campos novos de produto.
 
 ## Como rodar
 
@@ -30,7 +30,7 @@ npm run build
 npm run e2e          # com `npm run dev` rodando: percurso no navegador (Playwright)
 ```
 
-Os testes (Vitest) cobrem: idempotência, RN-011, RN-015, RN-018, RN-020, permissões entre empresas, leitura de código-mãe, margem de produto e de serviço, jornadas (compra, CRM → nota, comodato, técnico N3, inventário) e uma renderização de fumaça das 114 telas. O e2e (Playwright) faz login, conferência, fechamento com custo, venda com nota simulada e abre telas sem erro de console (na primeira vez: `npx playwright install chromium`).
+Os testes (Vitest) cobrem: idempotência, RN-011, RN-015, RN-018, RN-020, permissões entre empresas, leitura de código-mãe, margem de produto e de serviço, jornadas (compra, CRM → nota, comodato, técnico N3, inventário) e uma renderização de fumaça das 113 telas. O e2e (Playwright) faz login, conferência, fechamento com custo, venda com nota simulada e abre telas sem erro de console (na primeira vez: `npx playwright install chromium`).
 
 ## Variáveis (`.env.example`)
 
