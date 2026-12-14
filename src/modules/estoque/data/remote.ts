@@ -3,7 +3,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { DomainError } from "../domain/core";
 import type { Action, Area, Db, Grant } from "../domain/types";
-import { diffDb } from "./diff";
+import { CONFIG_KEYS, DOC_COLLECTIONS, diffDb, hasServerChanges } from "./diff";
 import { REMOTE } from "./mode";
 import { emptyDb } from "./seed";
 
@@ -48,13 +48,23 @@ async function loadLists(): Promise<Row[]> {
   return (data ?? []) as Row[];
 }
 
+/** Sem a migration 0011 a tabela ainda não existe: o sistema abre normalmente e essas coleções ficam vazias. */
+async function loadDocs(): Promise<Row[]> {
+  try {
+    return await all("est_docs", "seq");
+  } catch (e) {
+    if (["42P01", "PGRST205"].includes((e as DomainError).code)) return [];
+    throw e;
+  }
+}
+
 export async function loadRemote(): Promise<Db> {
-  const [companies, profiles, userCompanies, grants, locations, products, kits, taxTypes, productTax, serials, movements, history, notes, noteItems, log, suppliers, lists] = await Promise.all([
+  const [companies, profiles, userCompanies, grants, locations, products, kits, taxTypes, productTax, serials, movements, history, notes, noteItems, log, suppliers, lists, docs] = await Promise.all([
     all("est_companies", "name"), all("est_profiles", "user_id"), all("est_user_companies", "user_id,company_id"), all("est_user_grants", "user_id,company_id,area"),
     all("est_locations", "name,id"), all("est_products", "code"), all("est_kit_components", "kit_product_id,component_product_id"),
     all("est_tax_types", "name,id"), all("est_product_tax", "product_id,uf"), all("est_serials", "serial"), all("est_movements", "at,id"),
     all("est_serial_history", "id"), all("est_audit_notes", "created_at,id"), all("est_audit_note_items", "note_id,line"), all("est_audit_log", "id"),
-    all("est_suppliers", "name,id"), loadLists(),
+    all("est_suppliers", "name,id"), loadLists(), loadDocs(),
   ]);
   const db = emptyDb();
   db.uuid = true;
@@ -80,6 +90,11 @@ export async function loadRemote(): Promise<Db> {
     id: n.id, number: n.number, companyId: n.company_id, direction: n.direction, reason: n.reason, justification: n.justification, locationId: n.location_id, createdAt: n.created_at, by: n.user_id,
     items: noteItems.filter((i) => i.note_id === n.id).map((i) => ({ productId: i.product_id, serials: i.serials, qty: Number(i.qty), unitCost: Number(i.unit_cost), cfop: i.cfop ?? "", cst: i.cst ?? "", icms: Number(i.icms), ipi: Number(i.ipi), pis: Number(i.pis), cofins: Number(i.cofins) })),
   }));
+  for (const c of DOC_COLLECTIONS) (db as unknown as Record<string, unknown[]>)[c] = docs.filter((d) => d.collection === c).map((d) => d.data);
+  for (const k of CONFIG_KEYS) {
+    const d = docs.find((x) => x.collection === "config" && x.id === k);
+    if (d) (db as unknown as Record<string, unknown>)[k] = d.data;
+  }
   db.audit = log.map((a) => ({ id: String(a.id), at: a.at, by: a.user_id, companyId: a.company_id ?? undefined, action: a.action, ref: a.ref ?? "", detail: a.detail ?? undefined }));
   return db;
 }
@@ -102,6 +117,12 @@ export async function pushRemote(before: Db, after: Db): Promise<void> {
   await upsert("est_lists", c.lists.map((l) => ({ id: l.id, kind: l.kind, name: l.name, active: l.active })), "id");
   await upsert("est_suppliers", c.suppliers.map((s) => ({ id: s.id, name: s.name.trim(), country: s.country, document: s.document, currency: s.currency, terms: s.terms || null, active: s.active })), "id");
   await upsert("est_products", c.products.map((p) => ({ id: p.id, code: p.code.trim(), name: p.name.trim(), unit: p.unit, record_type: p.recordType, klass: p.klass, requires_serial: p.requiresSerial, requires_iccid: p.requiresIccid, warranty_months: p.warrantyMonths, ncm: p.ncm.replace(/\D/g, "") || null, active: p.active, version: p.version, ...(productFieldsReady ? newFields(p) : {}) })), "id");
+  // componentes retirados de um kit também saem do banco
+  const edited = c.products.filter((p) => before.products.some((x) => x.id === p.id)).map((p) => p.id);
+  if (edited.length) {
+    const { error } = await supabase!.from("est_kit_components").delete().in("kit_product_id", edited);
+    if (error) throw toError(error);
+  }
   await upsert("est_kit_components", c.products.flatMap((p) => p.kitComponents.map((k) => ({ kit_product_id: p.id, component_product_id: k.productId, qty: k.qty }))), "kit_product_id,component_product_id");
   await upsert("est_locations", c.locations.map((l) => ({ id: l.id, company_id: l.companyId, name: l.name.trim(), type: l.type, responsible: l.responsible || null, active: l.active })), "id");
   await upsert("est_tax_types", c.taxTypes.map((t) => ({ id: t.id, company_id: t.companyId, name: t.name, operation: t.operation, uf_from: t.ufFrom, uf_to: t.ufTo, taxpayer: t.taxpayer, partner_financier: t.partnerFinancier, cfop: t.cfop, cst: t.cst, icms: t.icms, ipi: t.ipi, pis: t.pis, cofins: t.cofins, message: t.message, version: t.version, active: t.active })), "id");
@@ -113,7 +134,17 @@ export async function pushRemote(before: Db, after: Db): Promise<void> {
     });
     if (error) throw toError(error);
   }
-  if (c.audit.length) {
+  const together = hasServerChanges(c.server);
+  if (together) {
+    const { error } = await supabase!.rpc("est_apply_changes", { p: { ...c.server, audit: c.audit } });
+    if (error) throw toError(error);
+  }
+  if (c.exports.length) {
+    const user = (await supabase!.auth.getUser()).data.user?.id;
+    const { error } = await supabase!.from("est_exports").insert(c.exports.map((e) => ({ user_id: user, company_id: after.companies.some((x) => x.id === e.companyId) ? e.companyId : null, screen: e.screen, format: e.format, row_count: e.rows })));
+    if (error) console.warn("Exportação não registrada:", error.message);
+  }
+  if (c.audit.length && !together) {
     const user = (await supabase!.auth.getUser()).data.user?.id;
     const known = new Set(after.companies.map((x) => x.id));
     const { error } = await supabase!.from("est_audit_log").insert(c.audit.map((a) => ({ user_id: user, company_id: a.companyId && known.has(a.companyId) ? a.companyId : null, action: a.action, ref: a.ref, detail: a.detail ?? null })));

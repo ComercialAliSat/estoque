@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Btn, Card, Field, Input, KV, LinkBtn, PageHeader, StatusBadge } from "../components/ui";
 import { authPort, DEMO_MFA, DEMO_PASSWORD } from "../integrations/auth";
 import { REMOTE } from "../data/mode";
+import { supabase } from "../data/remote";
 import { p, PUBLIC } from "../routes";
 import { useCtx, useSession } from "../session";
 import { SCREENS } from "./registry";
@@ -149,11 +150,16 @@ function A04() {
   const [b, setB] = useState("");
   const [err, setErr] = useState("");
   const [expired, setExpired] = useState(false);
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (a.length < 10) return setErr("A senha precisa ter no mínimo 10 caracteres.");
     if (COMMON.includes(a.toLowerCase())) return setErr("Essa senha é muito comum. Escolha outra.");
     if (a !== b) return setErr("As senhas não conferem.");
+    if (REMOTE) {
+      const { error } = await supabase!.auth.updateUser({ password: a });
+      if (error) return setErr("Não foi possível trocar a senha. Entre de novo no sistema e tente outra vez.");
+      return nav(p("/perfil"));
+    }
     nav(PUBLIC.login, { state: { msg: "Senha alterada" } });
   };
   if (expired) {
@@ -165,8 +171,8 @@ function A04() {
         <Field label="Nova senha" hint="Mínimo de 10 caracteres. Senhas comuns são recusadas."><Input type="password" value={a} onChange={(e) => setA(e.target.value)} required /></Field>
         <Field label="Confirmar senha"><Input type="password" value={b} onChange={(e) => setB(e.target.value)} required /></Field>
         {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
-        <div className="flex gap-2"><Btn type="submit">Salvar</Btn><Btn variant="ghost" onClick={() => setExpired(true)}>Simular link vencido</Btn></div>
-        <p className="text-xs text-slate-500">Validade do link: 24 horas (padrão assumido; ponto em aberto em B04).</p>
+        <div className="flex gap-2"><Btn type="submit">Salvar</Btn>{!REMOTE && <Btn variant="ghost" onClick={() => setExpired(true)}>Simular link vencido</Btn>}</div>
+        {!REMOTE && <p className="text-xs text-slate-500">Validade do link: 24 horas (padrão assumido; ponto em aberto em B04).</p>}
       </form>
     </Shell>
   );
@@ -266,11 +272,11 @@ function A08() {
           ["Perfil", ctx.isAdmin ? "Administrador" : "Operação"],
           ["Empresas", ctx.db.companies.filter((c) => ctx.user.companyIds.includes(c.id)).map((c) => c.name).join(", ")],
           ["Áreas", ctx.isAdmin ? "Todas" : ctx.user.areas.join(", ")],
-          ["Verificação em duas etapas", ctx.isAdmin ? <StatusBadge s="ativo" /> : "Opcional"],
+          ["Verificação em duas etapas", REMOTE ? "Ainda não ligada" : ctx.isAdmin ? <StatusBadge s="ativo" /> : "Opcional"],
         ]} />
         <div className="mt-4 flex flex-wrap gap-2">
           <LinkBtn to={PUBLIC.definirSenha}>Trocar senha</LinkBtn>
-          <Btn variant="secondary" onClick={() => nav(PUBLIC.verificacao, { state: { userId: ctx.user.id } })}>Ativar verificação</Btn>
+          {!REMOTE && <Btn variant="secondary" onClick={() => nav(PUBLIC.verificacao, { state: { userId: ctx.user.id } })}>Ativar verificação</Btn>}
           <Btn variant="ghost" onClick={() => { ctx.logout(); nav(PUBLIC.login); }}>Sair</Btn>
         </div>
       </Card>

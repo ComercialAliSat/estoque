@@ -51,7 +51,7 @@ export function App() {
               <Route
                 key={s.code}
                 path={s.paths[0].slice(1)}
-                element={REMOTE && s.code !== "A01" ? <Navigate to={PUBLIC.login} replace /> : <Boundary><Suspense fallback={<Loading />}><C /></Suspense></Boundary>}
+                element={REMOTE && s.code !== "A01" && s.code !== "A04" ? <Navigate to={PUBLIC.login} replace /> : <Boundary><Suspense fallback={<Loading />}><C /></Suspense></Boundary>}
               />
             );
           })}

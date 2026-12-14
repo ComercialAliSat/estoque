@@ -29,3 +29,4 @@ Formato: data · dúvida · escolha · motivo.
 - Demanda no Argos e e-mail do pedido de compra ficam na fila de eventos; nada é enviado até a integração ser ligada.
 - Leitura de documentos por IA na importação: não implementada (precisa de função no servidor e chave de API). Há leitura do XML e da chave da NF-e.
 - Publicação: mesma conta Cloudflare do rastreamento, em projeto Pages separado.
+- Todas as telas gravam no banco (migração 0011). Cadastros e operações ficam como documentos em `est_docs`; séries, movimentos e histórico nas tabelas próprias. Cada operação é gravada numa transação única por `est_apply_changes`, só para administradores. Login novo continua sendo criado no painel do Supabase. Documentos não têm controle de edição simultânea (séries têm).

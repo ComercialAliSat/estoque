@@ -129,3 +129,16 @@ describe("casca da aplicação", () => {
     }
   });
 });
+
+describe("banco recém-criado, sem nenhum registro", () => {
+  it("todas as telas abrem sem quebrar", async () => {
+    await load("u_admin", "emp_traxor");
+    const db = M.getDb();
+    for (const [k, v] of Object.entries(db)) if (Array.isArray(v) && k !== "companies" && k !== "profiles") v.length = 0;
+    const failed: string[] = [];
+    for (const s of M.SCREENS) {
+      try { render(s.code); } catch (e) { failed.push(`${s.code}: ${(e as Error).message}`); }
+    }
+    expect(failed).toEqual([]);
+  });
+});

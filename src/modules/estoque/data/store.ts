@@ -114,6 +114,8 @@ export const dbIO = {
   write: <T,>(fn: (d: Db) => T): T => {
     const r = mutate(fn);
     if (!r.ok) throw new Error(r.error);
+    // Se o banco recusar depois, a pessoa precisa saber.
+    r.pending?.catch((e: Error) => window.alert(e.message));
     return r.value;
   },
 };

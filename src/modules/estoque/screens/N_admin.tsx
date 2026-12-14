@@ -7,6 +7,7 @@ import { audit, nextId } from "../domain/core";
 import { transmitInvoice, createInvoiceDraft } from "../domain/fiscal";
 import type { Action, Area, Grant, Profile } from "../domain/types";
 import { deleteUser, setUserActive } from "../domain/users";
+import { REMOTE } from "../data/mode";
 import { dt } from "../format";
 import { p, to } from "../routes";
 import { useCtx } from "../session";
@@ -76,6 +77,7 @@ function N02() {
   return (
     <>
       <PageHeader code="N02" title={cur ? cur.name : "Novo usuário"} subtitle="A ação roda no servidor, nunca no navegador (no Supabase, via Edge Function com a chave de serviço). O histórico do usuário é preservado." />
+      {REMOTE && !cur && <div className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">Criar um login novo ainda é feito no painel do Supabase. Depois de criado e liberado, dá para editar aqui.</div>}
       <Card>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Nome"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
