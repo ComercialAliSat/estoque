@@ -11,6 +11,8 @@ import type { Db, Invoice } from "../domain/types";
 import { brl, dt, download } from "../format";
 import { p, to } from "../routes";
 import { useCtx } from "../session";
+import { assetRow, currentDifal, difalValue } from "../domain/politicas";
+import { round2 } from "../domain/core";
 
 const cust = (db: Db, id?: string) => db.customers.find((c) => c.id === id)?.name ?? "—";
 const protocol = (inv: Invoice) => (inv.status === "autorizada" || inv.status === "cancelada" ? `SIMULADO-${inv.number ?? 0}` : "—");
@@ -77,7 +79,13 @@ function K02() {
   const prev = tt ? previewTaxes(tt, items.map((i) => ({ qty: i.qty, unitValue: i.unit }))) : null;
   const total = items.reduce((a, i) => a + i.qty * i.unit, 0);
   const options = ctx.db.taxTypes.filter((t) => company && t.companyId === company.id && t.active && t.operation === operation);
-  const cfop = tt?.cfop ?? "";
+  // Ativo imobilizado vendido usa o CFOP da tabela do convênio; DIFAL só na venda a não contribuinte.
+  const customer = ctx.db.customers.find((c) => c.id === customerId);
+  const isAsset = (serial?: string) => !!ctx.db.products.find((x) => x.id === ctx.db.serials.find((y) => y.serial === serial)?.productId)?.fiscal?.assetTable;
+  const asset = operation === "venda" ? assetRow(ctx.db, customer?.uf) : undefined;
+  const cfopOf = (serial?: string) => (asset && isAsset(serial) ? asset.cfop : tt?.cfop ?? "");
+  const difal = operation === "venda" && customer && !customer.taxpayer ? currentDifal(ctx.db, customer.uf) : undefined;
+  const difalTotal = difal ? difalValue(total, difal) : 0;
 
   const transmit = () => {
     if (!company) return;
@@ -88,8 +96,8 @@ function K02() {
         const inv = requestOutboundInvoice(db, o.id, ctx.user.id);
         const dbInv = db.invoices.find((i) => i.id === inv.id)!;
         dbInv.taxTypeId = o.taxTypeId;
-        dbInv.taxTotal = prev?.total ?? 0;
-        dbInv.items.forEach((it) => { it.cfop = cfop; });
+        dbInv.taxTotal = round2((prev?.total ?? 0) + difalTotal);
+        dbInv.items.forEach((it) => { it.cfop = cfopOf(it.serial); });
         transmitOutboundInvoice(db, o.id, ctx.user.id, fail ? { simulateFailure: fail } : {});
         return inv.id;
       }
@@ -98,7 +106,7 @@ function K02() {
         return db.transfers.find((t) => t.id === transfer.id)!.invoiceId!;
       }
       if (!manual.customerId && operation !== "transferencia") throw new Error("Escolha o destinatário.");
-      const inv = createInvoiceDraft(db, { companyId: company.id, operation, customerId: manual.customerId || undefined, taxTypeId: taxId || suggested?.id, idempotencyKey: key.current, items: items.map((i) => ({ productId: "", qty: i.qty, unitValue: i.unit, cfop })) }, ctx.user.id);
+      const inv = createInvoiceDraft(db, { companyId: company.id, operation, customerId: manual.customerId || undefined, taxTypeId: taxId || suggested?.id, idempotencyKey: key.current, items: items.map((i) => ({ productId: "", qty: i.qty, unitValue: i.unit, cfop: cfopOf(i.serial) })) }, ctx.user.id);
       transmitInvoice(db, inv.id, ctx.user.id, fail ? { simulateFailure: fail } : {});
       return inv.id;
     };
@@ -106,7 +114,7 @@ function K02() {
   };
   const draft = () => act((db) => {
     if (outbound) { requestOutboundInvoice(db, outbound.id, ctx.user.id); return; }
-    createInvoiceDraft(db, { companyId: company!.id, operation, customerId: manual.customerId || undefined, taxTypeId: taxId || suggested?.id, idempotencyKey: key.current, items: items.map((i) => ({ productId: "", qty: i.qty, unitValue: i.unit, cfop })) }, ctx.user.id);
+    createInvoiceDraft(db, { companyId: company!.id, operation, customerId: manual.customerId || undefined, taxTypeId: taxId || suggested?.id, idempotencyKey: key.current, items: items.map((i) => ({ productId: "", qty: i.qty, unitValue: i.unit, cfop: cfopOf(i.serial) })) }, ctx.user.id);
   }, { ok: "Rascunho salvo.", go: p("/fiscal/notas") });
 
   return (
@@ -124,13 +132,14 @@ function K02() {
             <Field label="Valor unit."><Input type="number" min={0} step="0.01" value={manual.value} onChange={(e) => setManual({ ...manual, value: e.target.value })} /></Field>
           </div>
         )}
-        <div className="mt-3"><DataTable rows={items} cols={[{ h: "Item", cell: (i) => i.desc }, { h: "Série", cell: (i) => i.serial ?? "—" }, { h: "Qtd", cell: (i) => i.qty, right: true }, { h: "Valor", cell: (i) => brl(i.unit), right: true }, { h: "CFOP", cell: () => cfop || "—" }, { h: "Impostos", cell: (i) => (tt ? brl(previewTaxes(tt, [{ qty: i.qty, unitValue: i.unit }]).total) : "—"), right: true }]} /></div>
+        <div className="mt-3"><DataTable rows={items} cols={[{ h: "Item", cell: (i) => i.desc }, { h: "Série", cell: (i) => i.serial ?? "—" }, { h: "Qtd", cell: (i) => i.qty, right: true }, { h: "Valor", cell: (i) => brl(i.unit), right: true }, { h: "CFOP", cell: (i) => cfopOf(i.serial) || "—" }, { h: "Impostos", cell: (i) => (tt ? brl(previewTaxes(tt, [{ qty: i.qty, unitValue: i.unit }]).total) : "—"), right: true }]} /></div>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           <Field label="Tipo de tributação aplicado" hint={tt ? `Regra v${tt.version}. ${tt.message}` : "Nenhuma regra encontrada (crie em C12)."}><Select value={taxId || suggested?.id || ""} onChange={(e) => setTaxId(e.target.value)}><option value="">—</option>{options.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
           <Field label="Transporte"><Input value={transport} onChange={(e) => setTransport(e.target.value)} placeholder="Transportadora / frete" /></Field>
           <Field label="Teste do provedor simulado"><Select value={fail} onChange={(e) => setFail(e.target.value as typeof fail)}><option value="">Autorizar normalmente</option><option value="erro">Simular rejeição (com erro)</option><option value="nao_transmitida">Simular falha de comunicação</option></Select></Field>
         </div>
         <p className="mt-2 text-sm">Impostos da prévia: <strong>{brl(prev?.total ?? 0)}</strong>. Alíquotas vêm do tipo de tributação; os exemplos do sistema estão zerados até o Fiscal preencher.</p>
+        {difal && <p className="mt-1 text-sm">DIFAL RS → {difal.uf} ({difal.rate}% + FCP {difal.fcp}%): <strong>{brl(difalTotal)}</strong>. Venda a não contribuinte.</p>}
         <div className="mt-4 flex gap-2">
           <ConfirmButton variant="primary" label="Transmitir" message="Transmitir a nota SIMULADA. Só com a nota autorizada o estoque baixa (RN-015)." disabled={ctx.readOnly || !company || !ctx.can("fiscal", "confirmar")} onConfirm={transmit} />
           <Btn variant="secondary" onClick={draft} disabled={ctx.readOnly || !!transfer}>Salvar rascunho</Btn>

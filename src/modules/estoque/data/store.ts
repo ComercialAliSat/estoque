@@ -18,7 +18,7 @@ function load(): Db {
   try {
     const raw = typeof localStorage !== "undefined" ? localStorage.getItem(KEY) : null;
     // campos novos: dados salvos antes deles continuam valendo.
-    if (raw) return { auditNotes: [], lists: structuredClone(DEMO_LISTS), ...(JSON.parse(raw) as Partial<Db>) } as Db;
+    if (raw) return { auditNotes: [], difalRules: [], assetTaxRows: [], lists: structuredClone(DEMO_LISTS), ...(JSON.parse(raw) as Partial<Db>) } as Db;
   } catch {
     /* ignora: cai no seed */
   }

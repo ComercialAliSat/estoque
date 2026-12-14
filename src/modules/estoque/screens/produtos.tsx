@@ -1,11 +1,11 @@
 // C01 a C04 (produtos) e C16 (grupos, categorias e centros de receita).
 import { useState, type ComponentType } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Btn, Card, DataTable, Empty, ExportBar, Field, Input, KV, LinkBtn, PageHeader, ReadOnlyBanner, Select, StatusBadge, Tabs, Textarea, useAct, useToast, type Col,
 } from "../components/ui";
 import { audit, balance, nextId } from "../domain/core";
-import { emptyProduct, LIST_KINDS, listName, ORIGINS, PRODUCT_TYPES, productQty, saveListItem, setProductActive } from "../domain/products";
+import { duplicateProduct, emptyProduct, LIST_KINDS, listName, ORIGINS, PRODUCT_TYPES, productQty, saveListItem, setProductActive } from "../domain/products";
 import { parseCsv } from "../domain/sheets";
 import type { Db, ListKind, Product, ProductFiscal } from "../domain/types";
 import { brl, dt } from "../format";
@@ -19,6 +19,7 @@ const supplierName = (db: Db, id?: string) => db.suppliers.find((s) => s.id === 
 function C01() {
   const ctx = useCtx();
   const act = useAct();
+  const nav = useNavigate();
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
   const [group, setGroup] = useState("");
@@ -27,6 +28,7 @@ function C01() {
     (!type || x.recordType === type) && (!group || x.groupId === group) && (status === "todos" || x.active === (status === "ativos")) &&
     `${x.code} ${x.name} ${x.ncm}`.toLowerCase().includes(q.toLowerCase()));
   const canEdit = !ctx.readOnly && ctx.can("estoque", "editar");
+  const canCreate = !ctx.readOnly && ctx.can("estoque", "criar");
   const cols: Col<Product>[] = [
     { h: "Código", cell: (r) => r.code, export: (r) => r.code },
     { h: "Nome", cell: (r) => r.name, export: (r) => r.name },
@@ -35,7 +37,10 @@ function C01() {
     { h: "Quantidade", cell: (r) => (r.recordType === "S" ? "—" : productQty(ctx.db, r.id, ctx.companyIds)), right: true, export: (r) => productQty(ctx.db, r.id, ctx.companyIds) },
     { h: "Preço de venda", cell: (r) => (r.salePrice ? brl(r.salePrice) : "—"), right: true, export: (r) => r.salePrice ?? "" },
     { h: "Situação", cell: (r) => <StatusBadge s={r.active ? "ativo" : "inativo"} />, export: (r) => (r.active ? "ativo" : "inativo") },
-    ...(canEdit ? [{ h: "", cell: (r: Product) => <Btn variant="ghost" onClick={() => act((db) => setProductActive(db, r.id, !r.active, ctx.user.id), { ok: r.active ? "Produto inativado." : "Produto reativado." })}>{r.active ? "Inativar" : "Reativar"}</Btn> }] : []),
+    ...(canEdit || canCreate ? [{ h: "", cell: (r: Product) => <span className="flex justify-end gap-1">
+      {canCreate && <Btn variant="ghost" onClick={(e) => { e.stopPropagation(); nav(p(`/cadastros/produtos/novo?copiar=${encodeURIComponent(r.id)}`)); }}>Duplicar</Btn>}
+      {canEdit && <Btn variant="ghost" onClick={(e) => { e.stopPropagation(); act((db) => setProductActive(db, r.id, !r.active, ctx.user.id), { ok: r.active ? "Produto inativado." : "Produto reativado." }); }}>{r.active ? "Inativar" : "Reativar"}</Btn>}
+    </span> }] : []),
   ];
   return (
     <>
@@ -76,7 +81,9 @@ function C02() {
   const toast = useToast();
   const nav = useNavigate();
   const cur = id ? ctx.db.products.find((x) => x.id === id) : undefined;
-  const [f, setF] = useState<Product>(cur ? { ...cur, fiscal: cur.fiscal ?? {} } : emptyProduct());
+  const [query] = useSearchParams();
+  const source = cur ? undefined : ctx.db.products.find((x) => x.id === query.get("copiar"));
+  const [f, setF] = useState<Product>(cur ? { ...cur, fiscal: cur.fiscal ?? {} } : source ? duplicateProduct(source) : emptyProduct());
   const [dirty, setDirty] = useState(false);
   const set = <K extends keyof Product>(k: K, v: Product[K]) => { setF((x) => ({ ...x, [k]: v })); setDirty(true); };
   const fiscal = f.fiscal ?? {};
@@ -111,13 +118,15 @@ function C02() {
       }
       const np = { ...value, id: nextId(db, "prod") };
       db.products.push(np);
+      // duplicado: leva também o NCM e CFOP por estado do original
+      if (source) db.productTax.push(...db.productTax.filter((x) => x.productId === source.id).map((x) => ({ ...x, productId: np.id })));
       audit(db, ctx.user.id, "produto.criado", np.id);
       return np.id;
     }, { ok: "Produto salvo.", go: (pid) => p(to("/cadastros/produtos/:id", { id: pid })) });
   };
   return (
     <>
-      <PageHeader code="C02" title={cur ? "Editar produto" : "Novo produto"} actions={<LinkBtn to={p("/cadastros/listas")}>Grupos e categorias</LinkBtn>} />
+      <PageHeader code="C02" title={cur ? "Editar produto" : "Novo produto"} subtitle={source ? `Cópia de ${source.code} · ${source.name}. Informe o novo código e salve.` : undefined} actions={<LinkBtn to={p("/cadastros/listas")}>Grupos e categorias</LinkBtn>} />
       <Card title="Identificação">
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Código"><Input value={f.code} onChange={(e) => set("code", e.target.value)} /></Field>
@@ -192,7 +201,7 @@ function C02() {
           {txt("CST de venda", "cstSale", 4)}
           {txt("CST de comodato", "cstLoan", 4)}
           {txt("Código de classificação tributária", "classCode", 10)}
-          <Field label="Ativo imobilizado: tabela de tributação (convênio padrão)"><Select value={fiscal.assetTaxTypeId ?? ""} onChange={(e) => setFiscal("assetTaxTypeId", e.target.value || undefined)}><option value="">Nenhuma</option>{ctx.db.taxTypes.filter((t) => ctx.companyIds.includes(t.companyId) && (t.active || t.id === fiscal.assetTaxTypeId)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
+          <Field label="Ativo imobilizado: tabela de tributação"><Select value={fiscal.assetTable ? "padrao" : ""} onChange={(e) => setFiscal("assetTable", e.target.value === "padrao" || undefined)}><option value="">Não se aplica</option><option value="padrao">Convênio padrão</option></Select></Field>
         </div>
         <p className="mt-2 text-xs text-slate-500">Alíquotas e códigos devem ser confirmados pelo contador. Mudança em campo fiscal cria nova versão e vale só para notas futuras.</p>
       </Card>
@@ -260,7 +269,7 @@ function C03() {
           ["Tributos aproximados (fed. / est. / mun.)", `${pct(fiscal.taxFederal)} / ${pct(fiscal.taxState)} / ${pct(fiscal.taxCity)}`], ["Fonte", fiscal.taxSource || "—"],
           ["Redução de ICMS", pct(fiscal.icmsReduction)], ["DIFAL", pct(fiscal.difal)], ["PIS / COFINS", `${pct(fiscal.pis)} / ${pct(fiscal.cofins)}`],
           ["CST de venda / comodato", `${fiscal.cstSale || "—"} / ${fiscal.cstLoan || "—"}`], ["Classificação tributária", fiscal.classCode || "—"],
-          ["Tabela do ativo imobilizado", db.taxTypes.find((t) => t.id === fiscal.assetTaxTypeId)?.name ?? "—"],
+          ["Tabela do ativo imobilizado", fiscal.assetTable ? "Convênio padrão" : "—"],
         ]} />
           <p className="mt-3"><LinkBtn to={p("/cadastros/tributacao/produtos")}>CFOP e NCM por estado</LinkBtn></p></Card>
       )}

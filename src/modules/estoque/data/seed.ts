@@ -17,7 +17,7 @@ export function emptyDb(): Db {
   return {
     companies: [], profiles: [], products: [], lists: [], services: [], customers: [], suppliers: [], locations: [],
     serials: [], serialHistory: [], movements: [], auditNotes: [], inbounds: [], costAdjustments: [], orders: [], imports: [],
-    motherCodes: [], invoices: [], outbounds: [], taxTypes: [], transfers: [], losses: [], reservations: [],
+    motherCodes: [], invoices: [], outbounds: [], taxTypes: [], difalRules: [], assetTaxRows: [], transfers: [], losses: [], reservations: [],
     returns: [], contracts: [], workOrders: [], assists: [], kitOrders: [], chips: [], links: [], inventories: [],
     audit: [], exports: [], events: [], decisions: [], productTax: [], hcontrol: [],
     areaTemplates: { estoque: ["ver", "criar", "editar", "confirmar", "exportar"], financeiro: ["ver", "criar", "editar", "exportar"], operacoes: ["ver", "criar", "editar", "confirmar"], fiscal: ["ver", "criar", "editar", "confirmar", "exportar"], auditoria: ["ver", "exportar"] },

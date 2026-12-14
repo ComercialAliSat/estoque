@@ -81,7 +81,8 @@ export interface ProductFiscal {
   cstSale?: string;
   cstLoan?: string;
   classCode?: string;
-  assetTaxTypeId?: Id;
+  /** Usa a tabela do ativo imobilizado (convênio padrão) na venda. */
+  assetTable?: boolean;
 }
 
 export type ListKind = "grupo" | "categoria" | "centro_receita";
@@ -389,6 +390,26 @@ export interface Outbound {
   createdAt: string;
 }
 
+/** Política DIFAL (origem RS). Nunca é alterada: mudar cria um registro novo. */
+export interface DifalRule {
+  id: Id;
+  uf: string;
+  band: string;
+  rate: number;
+  fcp: number;
+  validFrom: string; // AAAA-MM-DD
+}
+
+/** Linha da tabela do ativo imobilizado (convênio padrão), uma por UF de destino. */
+export interface AssetTaxRow {
+  id: Id;
+  uf: string;
+  icms: number;
+  reduction: number;
+  cst: string;
+  cfop: string;
+}
+
 export interface TaxType {
   id: Id;
   companyId: Id;
@@ -666,6 +687,8 @@ export interface Db {
   invoices: Invoice[];
   outbounds: Outbound[];
   taxTypes: TaxType[];
+  difalRules: DifalRule[];
+  assetTaxRows: AssetTaxRow[];
   transfers: Transfer[];
   losses: LossRequest[];
   reservations: Reservation[];

@@ -10,6 +10,7 @@ import type { LocationType, Service, Supplier, TaxType } from "../domain/types";
 import { brl } from "../format";
 import { p, to } from "../routes";
 import { useCtx } from "../session";
+import { politicaScreens } from "./politicas";
 import { productScreens } from "./produtos";
 
 
@@ -261,4 +262,4 @@ function C15() {
   );
 }
 
-export const screens: Record<string, ComponentType> = { ...productScreens, C08, C09, C10, C11, C12, C13, C14, C15 };
+export const screens: Record<string, ComponentType> = { ...politicaScreens, ...productScreens, C08, C09, C10, C11, C12, C13, C14, C15 };

@@ -3,7 +3,7 @@ import { ADMIN, ADMIN2, OPER, TRAXOR, createSeedDb, nfeKey } from "../data/seed"
 import { closeConference, scanSerial } from "./inbound";
 import { importProblems, landedCost, newImport, paidRate, postImport } from "./importacao";
 import { nfeNumber } from "./nfe";
-import { productQty, saveListItem } from "./products";
+import { duplicateProduct, emptyProduct, productQty, saveListItem } from "./products";
 import { saveOrder } from "./purchasing";
 import { deleteUser, setUserActive } from "./users";
 import type { ImportProcess } from "./types";
@@ -83,5 +83,15 @@ describe("cadastro, pedido e usuários", () => {
     deleteUser(db, OPER, ADMIN);
     expect(db.profiles.some((u) => u.id === OPER)).toBe(false);
     expect(() => setUserActive(db, ADMIN, false, OPER)).toThrow();
+  });
+});
+
+describe("duplicar produto", () => {
+  it("copia os dados, deixa o código em branco e não mexe no original", () => {
+    const src = { ...emptyProduct(), id: "a", code: "X1", name: "Câmera", active: false, version: 3, fiscal: { difal: 1 } };
+    const copy = duplicateProduct(src);
+    expect([copy.id, copy.code, copy.name, copy.active, copy.version]).toEqual(["", "", "Câmera (cópia)", true, 1]);
+    copy.fiscal!.difal = 2;
+    expect(src.fiscal.difal).toBe(1);
   });
 });

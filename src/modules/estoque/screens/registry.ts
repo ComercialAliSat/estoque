@@ -46,6 +46,8 @@ export const SCREENS: ScreenDef[] = [
   S("C12", "Tipos de tributação", "/cadastros/tributacao", "fiscal", { menu: "Cadastros" }),
   S("C13", "Editor do tipo de tributação", ["/cadastros/tributacao/novo", "/cadastros/tributacao/:id"], "fiscal"),
   S("C14", "CFOP e NCM por produto", "/cadastros/tributacao/produtos", "fiscal"),
+  S("C17", "Política DIFAL", "/cadastros/difal", "fiscal", { menu: "Cadastros" }),
+  S("C18", "Tributação do ativo imobilizado", "/cadastros/ativo-imobilizado", "fiscal", { menu: "Cadastros" }),
   S("C15", "Serviços", "/cadastros/servicos", "estoque", { menu: "Cadastros" }),
   // D. Compras e importação
   S("D01", "Pedidos de compra", "/compras/pedidos", "financeiro", { menu: "Compras e importação" }),

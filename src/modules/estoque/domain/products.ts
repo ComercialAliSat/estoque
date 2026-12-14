@@ -34,6 +34,11 @@ export const emptyProduct = (): Product => ({
   warrantyMonths: 0, ncm: "", active: true, version: 1, kitComponents: [], fiscal: {},
 });
 
+/** Cópia para cadastrar um produto parecido: o código é único, então volta em branco. */
+export const duplicateProduct = (src: Product): Product => ({
+  ...structuredClone(src), id: "", code: "", name: `${src.name} (cópia)`, active: true, version: 1,
+});
+
 export const listName = (db: Db, id: Id | undefined) => db.lists.find((x) => x.id === id)?.name ?? "—";
 
 /** Quantidade física nas empresas em vista. */
