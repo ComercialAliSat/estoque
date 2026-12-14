@@ -49,9 +49,14 @@ export function useAct() {
         toast.err(r.error);
         return r;
       }
-      if (opts.ok) toast.ok(typeof opts.ok === "function" ? opts.ok(r.value) : opts.ok);
-      opts.then?.(r.value);
-      if (opts.go) nav(typeof opts.go === "function" ? opts.go(r.value) : opts.go);
+      const done = () => {
+        if (opts.ok) toast.ok(typeof opts.ok === "function" ? opts.ok(r.value) : opts.ok);
+        opts.then?.(r.value);
+        if (opts.go) nav(typeof opts.go === "function" ? opts.go(r.value) : opts.go);
+      };
+      // Banco real: só confirma depois que o servidor gravar.
+      if (r.pending) r.pending.then(done, (e: Error) => toast.err(e.message));
+      else done();
       return r;
     },
     [toast, nav],

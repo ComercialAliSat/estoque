@@ -17,6 +17,7 @@ export function nowIso(): string {
 
 export function nextId(db: Db, prefix: string): Id {
   db.seq += 1;
+  if (db.uuid) return crypto.randomUUID();
   return `${prefix}_${db.seq.toString(36).padStart(4, "0")}`;
 }
 

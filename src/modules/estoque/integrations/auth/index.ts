@@ -1,4 +1,6 @@
-import { getDb } from "../../data/store";
+import { REMOTE } from "../../data/mode";
+import { supabase } from "../../data/remote";
+import { clearDb, getDb, hydrate } from "../../data/store";
 import type { AuthPort } from "../ports";
 
 export const DEMO_PASSWORD = "demo123";
@@ -39,6 +41,39 @@ export const demoAuth: AuthPort = {
   },
 };
 
+/** Supabase Auth. Quem não tem perfil ativo no estoque não entra. A verificação em duas etapas ainda não está ligada. */
+export const supabaseAuth: AuthPort = {
+  ...demoAuth,
+  async signIn(email, password) {
+    const { data, error } = await supabase!.auth.signInWithPassword({ email: email.trim(), password });
+    if (error) return { error: "E-mail ou senha incorretos" };
+    try {
+      await hydrate();
+    } catch (e) {
+      return { error: `Não foi possível carregar os dados: ${(e as Error).message}` };
+    }
+    if (!getDb().profiles.some((p) => p.id === data.user.id && p.active)) {
+      await supabase!.auth.signOut();
+      return { error: "Seu usuário ainda não foi liberado no estoque. Fale com o administrador." };
+    }
+    return { userId: data.user.id, needsMfa: false };
+  },
+  async signOut() {
+    await supabase!.auth.signOut();
+    await demoAuth.signOut();
+    clearDb();
+  },
+};
+
+/** Ao abrir o sistema: retoma o login salvo e carrega os dados. */
+export async function restoreRemoteSession(): Promise<void> {
+  const uid = (await supabase!.auth.getSession()).data.session?.user.id;
+  if (!uid) return demoAuth.signOut();
+  await hydrate();
+  const saved = loadSession();
+  saveSession(uid, saved?.userId === uid ? saved.companyId : undefined);
+}
+
 export function saveSession(userId: string, companyId?: string) {
   try {
     localStorage.setItem(KEY, JSON.stringify({ userId, companyId }));
@@ -55,4 +90,4 @@ export function loadSession(): { userId: string; companyId?: string } | null {
   }
 }
 
-export const authPort: AuthPort = demoAuth;
+export const authPort: AuthPort = REMOTE ? supabaseAuth : demoAuth;

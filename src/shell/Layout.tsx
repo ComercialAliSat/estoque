@@ -7,6 +7,7 @@ import { BASE, p } from "../modules/estoque/routes";
 import { Btn } from "../modules/estoque/components/ui";
 import { overdueTransfers } from "../modules/estoque/domain/logistics";
 import { resetDemo } from "../modules/estoque/data/store";
+import { isAvailable, REMOTE } from "../modules/estoque/data/mode";
 
 export function Layout() {
   const ctx = useCtx();
@@ -17,7 +18,7 @@ export function Layout() {
   const { pathname } = useLocation();
   const groups = MENU_ORDER.map((group) => ({
     group,
-    items: SCREENS.filter((s) => s.menu === group && (!s.adminOnly || ctx.isAdmin) && (s.area === "geral" || ctx.can(s.area, "ver"))),
+    items: SCREENS.filter((s) => s.menu === group && isAvailable(s.code) && (!s.adminOnly || ctx.isAdmin) && (s.area === "geral" || ctx.can(s.area, "ver"))),
   })).filter((g) => g.items.length > 0);
   const activeGroup = groups.find((g) => g.items.some((s) => { const base = p(s.paths[0]); return s.paths[0] === "" ? pathname === base || pathname === `${base}/` : pathname === base || pathname.startsWith(`${base}/`); }))?.group ?? null;
   const [openGroup, setOpenGroup] = useState<string | null>(activeGroup);
@@ -82,6 +83,7 @@ export function Layout() {
               {mine.length > 1 && ctx.isAdmin && <option value={GROUP}>Grupo (somente leitura)</option>}
             </select>
           </div>
+          {REMOTE ? <div className="flex-1" /> : <>
           <form className="flex-1" onSubmit={(e) => { e.preventDefault(); if (q.trim().length >= 3) nav(`${p("/busca")}?q=${encodeURIComponent(q.trim())}`); }}>
             <input
               value={q}
@@ -94,17 +96,20 @@ export function Layout() {
           <Link to={p("/pendencias")} className="relative rounded-md px-2 py-1 text-sm hover:bg-slate-100" aria-label="Pendências">
             🔔{pend > 0 && <span className="ml-1 rounded-full bg-red-600 px-1.5 text-xs text-white">{pend}</span>}
           </Link>
-          <Link to={p("/perfil")} className="text-sm text-slate-700 hover:underline">{ctx.user.name}</Link>
+          </>}
+          {REMOTE ? <span className="text-sm text-slate-700">{ctx.user.name}</span> : <Link to={p("/perfil")} className="text-sm text-slate-700 hover:underline">{ctx.user.name}</Link>}
           <Btn variant="secondary" onClick={() => { ctx.logout(); nav("/login"); }}>Sair</Btn>
         </header>
         <main className="mx-auto w-full max-w-7xl flex-1 p-4">
           <Outlet />
         </main>
         <footer className="no-print border-t border-slate-200 px-4 py-2 text-xs text-slate-500">
+          {REMOTE ? "Banco de dados real." : <>
           Modo demonstração: dados simulados neste navegador.{" "}
           <button className="underline" onClick={() => { if (confirm("Restaurar os dados de demonstração? Isso apaga o que você fez neste navegador.")) resetDemo(); }}>
             Restaurar dados de demonstração
           </button>
+          </>}
         </footer>
       </div>
     </div>

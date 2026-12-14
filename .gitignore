@@ -2,6 +2,7 @@
 dist
 .env
 .env.local
+.env.development.local
 .dev.vars
 *.log
 supabase/.temp

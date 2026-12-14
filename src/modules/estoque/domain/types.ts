@@ -612,5 +612,7 @@ export interface Db {
   areaTemplates: Record<Area, Action[]>;
   params: Params;
   idempotency: Record<string, unknown>;
+  /** ids no formato UUID (banco real). */
+  uuid?: boolean;
   seq: number;
 }

@@ -36,6 +36,10 @@ Os testes (Vitest) cobrem: idempotência, RN-011, RN-015, RN-018, RN-020, permis
 
 `VITE_ESTOQUE_DATA_MODE` (demo), `VITE_ESTOQUE_BASE_PATH` (prefixo das rotas, padrão `/app`), `VITE_INTEGRATION_CRM|ARGOS|NFE|CORREIOS` (`mock` por padrão), `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`. A chave de serviço do Supabase, o token do provedor de NF-e e o segredo do CRM **só** existem em Edge Functions e nunca no repositório ou no navegador.
 
+## Banco real
+
+Crie `.env.development.local` (não vai para o Git) com `VITE_ESTOQUE_DATA_MODE=supabase`, `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (chave pública) e rode `npm run dev`. Ligadas ao banco: login, produtos (C01 a C04), locais, tributação (C10 a C14), posição, ficha, relatórios e notas de auditoria (H01 a H03, H07 a H10). As outras telas ficam escondidas (`data/mode.ts`). Empresas e usuários são criados direto no banco. O `npm run e2e` exige o servidor em demonstração (`VITE_ESTOQUE_DATA_MODE=demo npm run dev`).
+
 ## Banco (Supabase)
 
 Migrations numeradas em `supabase/migrations/` (tabelas `est_*` no schema `public`; só dependem de `auth.users`):
@@ -49,9 +53,11 @@ Migrations numeradas em `supabase/migrations/` (tabelas `est_*` no schema `publi
 7. `0007` notas de auditoria (entrada e saída manuais)
 8. `0008` funções internas sem acesso anônimo
 
+9. `0009` `est_post_audit_note`: grava a nota de auditoria numa única transação (aplicada direto no projeto)
+
 **Pendência:** o custo ainda pode ser lido direto na tabela por usuário sem permissão de custo; corrigir antes de liberar para a equipe.
 
-Aplicar: `supabase db push` (projeto ligado) ou rodar os arquivos em ordem no SQL editor. Aplicadas em 2026-12-14 no projeto `tgjcwtfihshzjyimkenc` (São Paulo). O sistema ainda não grava nesse banco: falta o adaptador de dados.
+Aplicar: `supabase db push` (projeto ligado) ou rodar os arquivos em ordem no SQL editor. Aplicadas em 2026-12-14 no projeto `tgjcwtfihshzjyimkenc` (São Paulo). Com `VITE_ESTOQUE_DATA_MODE=supabase` o sistema grava nesse banco.
 
 ## Estrutura e cópia para o Argos
 

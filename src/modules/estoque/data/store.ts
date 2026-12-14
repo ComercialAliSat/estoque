@@ -4,10 +4,13 @@
 import { useSyncExternalStore } from "react";
 import { DomainError, atomic } from "../domain/core";
 import type { Db } from "../domain/types";
-import { createSeedDb } from "./seed";
+import { REMOTE } from "./mode";
+import { loadRemote, pushRemote } from "./remote";
+import { createSeedDb, emptyDb } from "./seed";
 
 const KEY = "estoque.demo.db.v1";
-let db: Db = load();
+let db: Db = REMOTE ? emptyDb() : load();
+let saving = false;
 let version = 0;
 const listeners = new Set<() => void>();
 
@@ -23,6 +26,7 @@ function load(): Db {
 }
 
 function persist() {
+  if (REMOTE) return;
   try {
     localStorage.setItem(KEY, JSON.stringify(db));
   } catch {
@@ -40,11 +44,40 @@ export function getDb(): Db {
   return db;
 }
 
-export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
+export type Result<T> = { ok: true; value: T; pending?: Promise<void> } | { ok: false; error: string };
+
+/** Banco real: recarrega tudo do servidor (depois de entrar e depois de cada gravação). */
+export async function hydrate(): Promise<void> {
+  db = await loadRemote();
+  emit();
+}
+export function clearDb() {
+  db = emptyDb();
+  emit();
+}
+
+// Grava no Supabase e só então atualiza a tela, com o que o servidor devolveu.
+async function commit(draft: Db): Promise<void> {
+  saving = true;
+  try {
+    await pushRemote(db, draft);
+  } finally {
+    saving = false;
+    await hydrate();
+  }
+}
 
 /** Executa uma operação de domínio de forma atômica; em erro, nada muda e a mensagem vem em português. */
 export function mutate<T>(fn: (db: Db) => T): Result<T> {
   try {
+    if (REMOTE) {
+      if (saving) return { ok: false, error: "Aguarde a gravação anterior terminar." };
+      // As regras rodam numa cópia; a tela só muda quando o servidor confirmar.
+      const draft = structuredClone(db);
+      draft.idempotency = {};
+      const value = fn(draft);
+      return { ok: true, value, pending: commit(draft) };
+    }
     const value = atomic(db, () => fn(db));
     emit();
     return { ok: true, value };

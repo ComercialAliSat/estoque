@@ -2,6 +2,7 @@ import { useEffect, useState, type ComponentType, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Btn, Card, Field, Input, KV, LinkBtn, PageHeader, StatusBadge } from "../components/ui";
 import { authPort, DEMO_MFA, DEMO_PASSWORD } from "../integrations/auth";
+import { REMOTE } from "../data/mode";
 import { p, PUBLIC } from "../routes";
 import { useCtx, useSession } from "../session";
 import { SCREENS } from "./registry";
@@ -61,8 +62,9 @@ function A01() {
         <Field label="Senha"><Input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} required /></Field>
         {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
         <Btn type="submit" disabled={busy} className="w-full">Entrar</Btn>
-        <div className="text-center text-sm"><Link className="text-sky-800 underline" to={PUBLIC.recuperar}>Esqueci minha senha</Link></div>
+        {!REMOTE && <div className="text-center text-sm"><Link className="text-sky-800 underline" to={PUBLIC.recuperar}>Esqueci minha senha</Link></div>}
       </form>
+      {!REMOTE && (
       <div className="mt-5 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
         <strong>Modo demonstração.</strong> Senha de todos os usuários: <code>{DEMO_PASSWORD}</code> · código de verificação (administradores): <code>{DEMO_MFA}</code>.
         <ul className="mt-1 list-disc pl-4">
@@ -72,6 +74,7 @@ function A01() {
           <li>oper2@demo.local (Operação, só Ali Sat)</li>
         </ul>
       </div>
+      )}
     </Shell>
   );
 }

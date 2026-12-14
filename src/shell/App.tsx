@@ -5,7 +5,10 @@ import { SCREENS } from "../modules/estoque/screens/registry";
 import { screenComponent } from "../modules/estoque/screens/load";
 import { SessionProvider, useSession } from "../modules/estoque/session";
 import { ErrorBox, Loading, ToastProvider } from "../modules/estoque/components/ui";
-import { Component, type ReactNode } from "react";
+import { Component, useEffect, useState, type ReactNode } from "react";
+import { REMOTE } from "../modules/estoque/data/mode";
+import { restoreRemoteSession } from "../modules/estoque/integrations/auth";
+import { PUBLIC } from "../modules/estoque/routes";
 import { Layout } from "./Layout";
 import { Guard } from "./Guard";
 
@@ -28,6 +31,14 @@ function RequireAuth({ children }: { children: ReactNode }) {
 }
 
 export function App() {
+  const [ready, setReady] = useState(!REMOTE);
+  const [loadError, setLoadError] = useState("");
+  useEffect(() => {
+    if (!REMOTE) return;
+    restoreRemoteSession().then(() => setReady(true), (e: Error) => setLoadError(e.message));
+  }, []);
+  if (loadError) return <ErrorBox text={`Não foi possível carregar os dados: ${loadError}. Atualize a página.`} />;
+  if (!ready) return <Loading />;
   const publicScreens = SCREENS.filter((s) => s.paths[0].startsWith("!"));
   const appScreens = SCREENS.filter((s) => !s.paths[0].startsWith("!"));
   return (
@@ -40,7 +51,7 @@ export function App() {
               <Route
                 key={s.code}
                 path={s.paths[0].slice(1)}
-                element={<Boundary><Suspense fallback={<Loading />}><C /></Suspense></Boundary>}
+                element={REMOTE && s.code !== "A01" ? <Navigate to={PUBLIC.login} replace /> : <Boundary><Suspense fallback={<Loading />}><C /></Suspense></Boundary>}
               />
             );
           })}
