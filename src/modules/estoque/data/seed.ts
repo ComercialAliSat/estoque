@@ -16,7 +16,7 @@ export const OPER_ALISAT = "u_oper_alisat";
 export function emptyDb(): Db {
   return {
     companies: [], profiles: [], products: [], services: [], customers: [], suppliers: [], locations: [],
-    serials: [], serialHistory: [], movements: [], inbounds: [], costAdjustments: [], orders: [], imports: [],
+    serials: [], serialHistory: [], movements: [], auditNotes: [], inbounds: [], costAdjustments: [], orders: [], imports: [],
     motherCodes: [], invoices: [], outbounds: [], taxTypes: [], transfers: [], losses: [], reservations: [],
     returns: [], contracts: [], workOrders: [], assists: [], kitOrders: [], chips: [], links: [], inventories: [],
     audit: [], exports: [], events: [], decisions: [], productTax: [], hcontrol: [],

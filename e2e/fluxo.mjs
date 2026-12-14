@@ -73,7 +73,7 @@ const paths = [
   "/cadastros/fornecedores", "/cadastros/fornecedores/novo", "/cadastros/locais", "/cadastros/locais/novo", "/cadastros/tributacao", "/cadastros/tributacao/novo", "/cadastros/tributacao/produtos", "/cadastros/servicos",
   "/compras/pedidos", "/compras/pedidos/novo", "/compras/aprovacoes", "/importacoes", "/importacoes/novo", "/estoque/entradas/nova", "/codigos-mae", "/codigos-mae/novo", "/leitura", "/estoque/etiquetas",
   "/estoque/saidas", "/estoque/devolucoes", "/estoque/devolucoes/nova", "/estoque/transferencias", "/estoque/transferencias/nova", "/estoque/transferencias/transito", "/estoque/perdas",
-  "/estoque/posicao", "/estoque/inventarios", "/estoque/relatorios", "/comercial/reservas", "/comercial/contratos", "/comercial/contratos/novo",
+  "/estoque/posicao", "/estoque/inventarios", "/estoque/relatorios", "/estoque/ajustes", "/estoque/ajustes/novo", "/comercial/reservas", "/comercial/contratos", "/comercial/contratos/novo",
   "/os", "/os/nova", "/assistencia", "/assistencia/novo", "/operacao/kits", "/operacao/kits/nova", "/operacao/chips", "/operacao/chips/novo", "/operacao/plataformas", "/operacao/plataformas/vinculo",
   "/fiscal/notas", "/fiscal/notas/emitir", "/integracoes", "/integracoes/crm",
   "/admin/configuracao-inicial", "/admin/usuarios", "/admin/usuarios/novo", "/admin/areas", "/admin/empresas", "/admin/auditoria", "/perfil", "/empresa", "/boas-vindas", "/sem-acesso",

@@ -480,6 +480,32 @@ export interface Inventory {
   createdAt: string;
 }
 
+export type AuditNoteReason = "saldo_inicial" | "acerto" | "garantia" | "troca" | "outro";
+export interface AuditNoteItem {
+  productId: Id;
+  serials: string[];
+  qty: number;
+  unitCost: number;
+  cfop: string;
+  cst: string;
+  icms: number;
+  ipi: number;
+  pis: number;
+  cofins: number;
+}
+export interface AuditNote {
+  id: Id;
+  number: string;
+  companyId: Id;
+  direction: "entrada" | "saida";
+  reason: AuditNoteReason;
+  justification: string;
+  locationId: Id;
+  items: AuditNoteItem[];
+  createdAt: string;
+  by: string;
+}
+
 export interface AuditEntry {
   id: Id;
   at: string;
@@ -557,6 +583,7 @@ export interface Db {
   serials: Serial[];
   serialHistory: SerialHistory[];
   movements: Movement[];
+  auditNotes: AuditNote[];
   inbounds: Inbound[];
   costAdjustments: CostAdjustment[];
   orders: PurchaseOrder[];

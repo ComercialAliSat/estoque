@@ -14,7 +14,8 @@ const listeners = new Set<() => void>();
 function load(): Db {
   try {
     const raw = typeof localStorage !== "undefined" ? localStorage.getItem(KEY) : null;
-    if (raw) return JSON.parse(raw) as Db;
+    // auditNotes: campo novo; dados salvos antes dele continuam valendo.
+    if (raw) return { auditNotes: [], ...(JSON.parse(raw) as Partial<Db>) } as Db;
   } catch {
     /* ignora: cai no seed */
   }

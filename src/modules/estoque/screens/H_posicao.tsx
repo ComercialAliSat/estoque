@@ -12,6 +12,7 @@ import { stockPosition, type PositionRow } from "../domain/stock";
 import type { Db, Inventory } from "../domain/types";
 import { brl, dt } from "../format";
 import { takePending } from "../leitura";
+import { auditScreens } from "./auditNotes";
 import { p, to } from "../routes";
 import { useCtx } from "../session";
 
@@ -209,7 +210,8 @@ function H06() {
           <div><h3 className="text-sm font-semibold">Faltas</h3><ul className="text-sm">{diff.missing.map((s) => <li key={s} className="font-mono">{s}</li>)}{diff.missing.length === 0 && <li className="text-slate-500">Nenhuma</li>}</ul></div>
           <div><h3 className="text-sm font-semibold">Sobras</h3><ul className="text-sm">{diff.surplus.map((s) => <li key={s} className="font-mono">{s}</li>)}{diff.surplus.length === 0 && <li className="text-slate-500">Nenhuma</li>}</ul></div>
         </div>
-        <p className="mt-2 text-xs text-slate-500">Sobras não criam série: investigue e dê entrada pelo fluxo correto (E02).</p>
+        <p className="mt-2 text-xs text-slate-500">Sobras não criam série: investigue e dê entrada pela nota de compra (E02) ou por nota de auditoria.</p>
+        {ctx.isAdmin && diff.surplus.length > 0 && <p className="mt-2"><LinkBtn to={p(`/estoque/ajustes/novo?series=${diff.surplus.join(",")}`)}>Dar entrada nas sobras (nota de auditoria)</LinkBtn></p>}
         <div className="mt-4 flex gap-2">
           <ReasonButton variant="primary" label="Aprovar" title="Aprovar ajuste" disabled={!ctx.isAdmin || inv.status !== "revisao"} onSubmit={(r) => act((db) => approveInventory(db, inv.id, r, ctx.user.id), { ok: "Ajustes registrados.", go: p("/estoque/inventarios") })} />
           <Btn variant="secondary" disabled={inv.status !== "revisao"} onClick={() => act((db) => { db.inventories.find((i) => i.id === inv.id)!.status = "contando"; }, { go: p(to("/estoque/inventarios/:id", { id: inv.id })) })}>Devolver para recontagem</Btn>
@@ -245,4 +247,4 @@ function H07() {
   );
 }
 
-export const screens: Record<string, ComponentType> = { H01, H02, H03, H04, H05, H06, H07 };
+export const screens: Record<string, ComponentType> = { H01, H02, H03, H04, H05, H06, H07, ...auditScreens };

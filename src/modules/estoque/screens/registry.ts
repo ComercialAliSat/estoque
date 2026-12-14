@@ -97,6 +97,9 @@ export const SCREENS: ScreenDef[] = [
   S("H05", "Contagem", "/estoque/inventarios/:id"),
   S("H06", "Aprovação de ajuste", "/estoque/inventarios/:id/revisao"),
   S("H07", "Relatórios de estoque", "/estoque/relatorios", "estoque", { menu: "Estoque" }),
+  S("H08", "Ajustes de auditoria", "/estoque/ajustes", "estoque", { menu: "Estoque", adminOnly: true }),
+  S("H09", "Nova nota de auditoria", "/estoque/ajustes/novo", "estoque", { adminOnly: true }),
+  S("H10", "Nota de auditoria", "/estoque/ajustes/:id", "estoque", { adminOnly: true }),
   // I. Comercial
   S("I01", "Reservas do CRM", "/comercial/reservas", "operacoes", { menu: "Comercial" }),
   S("I02", "Reservar séries", "/comercial/reservas/:id", "operacoes"),

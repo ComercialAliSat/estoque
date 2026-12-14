@@ -1,4 +1,4 @@
-// Teste de fumaça: cada uma das 114 telas renderiza sem quebrar para um administrador e para a operação.
+// Teste de fumaça: cada uma das 117 telas renderiza sem quebrar para um administrador e para a operação.
 import { beforeAll, describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -69,13 +69,13 @@ function render(code: string, companyId?: string) {
   ) + (companyId ?? "");
 }
 
-const NO_DATA_IN_SEED = ["G09", "J22x"];
+const NO_DATA_IN_SEED = ["G09", "H10", "J22x"];
 
-describe("114 telas renderizam (administrador, Traxor)", () => {
+describe("117 telas renderizam (administrador, Traxor)", () => {
   beforeAll(async () => { await load("u_admin", "emp_traxor"); });
-  it("o registro tem 114 telas únicas", () => {
-    expect(M.SCREENS).toHaveLength(114);
-    expect(new Set(M.SCREENS.map((s) => s.code)).size).toBe(114);
+  it("o registro tem 117 telas únicas", () => {
+    expect(M.SCREENS).toHaveLength(117);
+    expect(new Set(M.SCREENS.map((s) => s.code)).size).toBe(117);
   });
   it("cada tela está implementada", () => {
     for (const s of M.SCREENS) expect(M.groups[s.code[0]][s.code], s.code).toBeTruthy();
