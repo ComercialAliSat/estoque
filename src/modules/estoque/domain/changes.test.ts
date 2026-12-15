@@ -3,6 +3,7 @@ import { ADMIN, ADMIN2, OPER, TRAXOR, createSeedDb, nfeKey } from "../data/seed"
 import { closeConference, scanSerial } from "./inbound";
 import { importProblems, landedCost, newImport, paidRate, postImport } from "./importacao";
 import { nfeNumber } from "./nfe";
+import { CATALOG, compatibleCameras, compatibleHosts, loadCatalog } from "./catalogo";
 import { duplicateProduct, emptyProduct, productQty, saveListItem, saveProductExtra } from "./products";
 import { saveOrder } from "./purchasing";
 import { deleteUser, setUserActive } from "./users";
@@ -103,5 +104,33 @@ describe("características do produto", () => {
     expect(db.productExtras).toEqual([{ id: "p1", description: "Gravador 4G", specs: [{ name: "Canais", value: "4" }] }]);
     saveProductExtra(db, "p1", "", []);
     expect(db.productExtras).toHaveLength(0);
+  });
+});
+
+describe("catálogo de câmeras", () => {
+  it("cria os que faltam, não mexe em produto existente e cruza compatibilidade", () => {
+    const db = createSeedDb();
+    const p0 = db.products[0];
+    p0.name = "Dashcam MC403 (minha)"; p0.image = "x"; p0.salePrice = 99;
+    saveProductExtra(db, p0.id, "meu texto", [{ name: "Canais", value: "meu" }]);
+    const r = loadCatalog(db, "u1", true);
+    expect(r.created).toBe(CATALOG.length - 1);
+    expect(r.updated).toBe(1);
+    const ex = db.productExtras.find((x) => x.id === p0.id)!;
+    expect(ex.description).toBe("meu texto");
+    expect(ex.specs.find((s) => s.name === "Canais")!.value).toBe("meu");
+    expect(ex.slotType).toBe("ahd");
+    expect(p0.image).toBe("x");
+    expect(p0.salePrice).toBe(99);
+    const names = (l: { code: string }[]) => l.map((x) => x.code);
+    expect(names(compatibleCameras(db, p0.id))).not.toContain("MC807I");
+    expect(names(compatibleCameras(db, p0.id))).toContain("MC804A");
+    const mc904 = db.products.find((x) => x.code === "MC904")!;
+    expect(names(compatibleCameras(db, mc904.id))).toContain("MC807I");
+    const mc202 = db.products.find((x) => x.code === "MC202E")!;
+    expect(compatibleCameras(db, mc202.id)).toHaveLength(0);
+    const cam807i = db.products.find((x) => x.code === "MC807I")!;
+    expect(names(compatibleHosts(db, cam807i.id)).sort()).toEqual(["MC904", "MC908"]);
+    expect(() => loadCatalog(createSeedDb(), "u1", false)).toThrow();
   });
 });

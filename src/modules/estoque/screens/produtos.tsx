@@ -5,9 +5,10 @@ import {
   Btn, Card, DataTable, Empty, ExportBar, Field, Input, KV, LinkBtn, PageHeader, ReadOnlyBanner, Select, StatusBadge, Tabs, Textarea, useAct, useToast, type Col,
 } from "../components/ui";
 import { audit, balance, nextId } from "../domain/core";
+import { CONNECTORS, compatibleCameras, compatibleHosts, loadCatalog, previewCatalog, SLOT_TYPES, USE_CASES } from "../domain/catalogo";
 import { duplicateProduct, emptyProduct, LIST_KINDS, saveProductExtra, SPEC_SUGGESTIONS, listName, ORIGINS, PRODUCT_TYPES, productQty, saveListItem, setProductActive } from "../domain/products";
 import { parseCsv } from "../domain/sheets";
-import type { Db, ListKind, Product, ProductFiscal } from "../domain/types";
+import type { Db, ListKind, Product, ProductExtra, ProductFiscal } from "../domain/types";
 import { brl, dt } from "../format";
 import { shrinkImage } from "../lib/image";
 import { p, to } from "../routes";
@@ -47,6 +48,11 @@ function C01() {
       <PageHeader code="C01" title="Produtos" actions={<>
         <ExportBar name="produtos" rows={rows} cols={cols} />
         <LinkBtn to={p("/cadastros/listas")}>Grupos e categorias</LinkBtn>
+        {ctx.can("estoque", "criar") && !ctx.readOnly && <Btn variant="secondary" onClick={() => {
+          const pv = previewCatalog(ctx.db);
+          const create = pv.missing.length > 0 && confirm(`Catálogo de câmeras.\n\nJá cadastrados (só ganham o que falta, sem mexer em imagem, preço ou texto seu): ${pv.found.join(", ") || "nenhum"}.\n\nNão cadastrados: ${pv.missing.join(", ")}.\n\nOK = criar também os que faltam (NCM a preencher depois). Cancelar = só atualizar os existentes.`);
+          act((db) => loadCatalog(db, ctx.user.id, create), { ok: "Catálogo carregado." });
+        }}>Carregar catálogo de câmeras</Btn>}
         {ctx.can("estoque", "criar") && !ctx.readOnly && <><LinkBtn to={p("/cadastros/produtos/importar")}>Importar planilha</LinkBtn><LinkBtn variant="primary" to={p("/cadastros/produtos/novo")}>Novo produto</LinkBtn></>}
       </>} />
       {ctx.readOnly && <ReadOnlyBanner />}
@@ -88,6 +94,10 @@ function C02() {
   const extraOf = (cur ?? source) && ctx.db.productExtras.find((x) => x.id === (cur ?? source)!.id);
   const [desc, setDesc] = useState(extraOf?.description ?? "");
   const [specs, setSpecs] = useState(extraOf?.specs ?? []);
+  const [meta, setMeta] = useState<Pick<ProductExtra, "role" | "slotType" | "connector" | "ai" | "useCases">>({
+    role: extraOf?.role, slotType: extraOf?.slotType, connector: extraOf?.connector, ai: extraOf?.ai, useCases: extraOf?.useCases,
+  });
+  const setM = (v: Partial<typeof meta>) => { setMeta((m) => ({ ...m, ...v })); setDirty(true); };
   const set = <K extends keyof Product>(k: K, v: Product[K]) => { setF((x) => ({ ...x, [k]: v })); setDirty(true); };
   const fiscal = f.fiscal ?? {};
   const setFiscal = <K extends keyof ProductFiscal>(k: K, v: ProductFiscal[K]) => set("fiscal", { ...fiscal, [k]: v });
@@ -116,7 +126,7 @@ function C02() {
         const old = db.products.find((x) => x.id === value.id)!;
         const fiscalChanged = old.ncm !== value.ncm || JSON.stringify(old.fiscal ?? {}) !== JSON.stringify(value.fiscal ?? {});
         Object.assign(old, value, { version: fiscalChanged ? old.version + 1 : old.version });
-        saveProductExtra(db, old.id, desc, specs);
+        saveProductExtra(db, old.id, desc, specs, meta);
         audit(db, ctx.user.id, "produto.editado", old.id);
         return old.id;
       }
@@ -124,7 +134,7 @@ function C02() {
       db.products.push(np);
       // duplicado: leva também o NCM e CFOP por estado do original
       if (source) db.productTax.push(...db.productTax.filter((x) => x.productId === source.id).map((x) => ({ ...x, productId: np.id })));
-      saveProductExtra(db, np.id, desc, specs);
+      saveProductExtra(db, np.id, desc, specs, meta);
       audit(db, ctx.user.id, "produto.criado", np.id);
       return np.id;
     }, { ok: "Produto salvo.", go: (pid) => p(to("/cadastros/produtos/:id", { id: pid })) });
@@ -180,6 +190,22 @@ function C02() {
         </div>
         <div className="mt-2"><Btn variant="secondary" onClick={() => { setSpecs([...specs, { name: "", value: "" }]); setDirty(true); }}>+ Característica</Btn></div>
         <p className="mt-2 text-xs text-slate-500">Cada produto tem as suas: canais, IA, câmera, armazenamento, conectividade… Escolha da lista ou escreva outra.</p>
+      </Card>
+
+      <Card title="Ficha do catálogo (compatibilidade)" className="mt-3">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Papel no catálogo"><Select value={meta.role ?? ""} onChange={(e) => setM({ role: (e.target.value || undefined) as typeof meta.role })}><option value="">Não se aplica</option><option value="equipamento">Equipamento-base (dashcam / MDVR)</option><option value="camera">Câmera complementar</option></Select></Field>
+          {meta.role === "equipamento" && <Field label="Câmeras externas"><Select value={meta.slotType ?? ""} onChange={(e) => setM({ slotType: (e.target.value || undefined) as typeof meta.slotType })}><option value="">Escolha…</option>{Object.entries(SLOT_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>}
+          {meta.role === "camera" && <Field label="Conector"><Select value={meta.connector ?? ""} onChange={(e) => setM({ connector: (e.target.value || undefined) as typeof meta.connector })}><option value="">Escolha…</option>{Object.entries(CONNECTORS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>}
+          {meta.role === "equipamento" && <label className="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" checked={!!meta.ai} onChange={(e) => setM({ ai: e.target.checked })} /> Tem IA embarcada</label>}
+        </div>
+        {meta.role === "camera" && (
+          <div className="mt-3"><h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Serve para</h3>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">{Object.entries(USE_CASES).map(([k, v]) => (
+              <label key={k} className="flex items-center gap-2"><input type="checkbox" checked={meta.useCases?.includes(k) ?? false} onChange={(e) => setM({ useCases: e.target.checked ? [...(meta.useCases ?? []), k] : (meta.useCases ?? []).filter((x) => x !== k) })} /> {v}</label>
+            ))}</div></div>
+        )}
+        <p className="mt-2 text-xs text-slate-500">Com isso o sistema mostra, na ficha de cada produto, quais câmeras servem em cada equipamento e vice-versa.</p>
       </Card>
 
       <Card title="Preços" className="mt-3">
@@ -285,6 +311,21 @@ function C03() {
               <Card title="Descrição e características" className="mt-3">
                 {extra.description && <p className="mb-2 whitespace-pre-line text-sm">{extra.description}</p>}
                 {extra.specs.length > 0 && <KV items={extra.specs.map((x): [string, string] => [x.name, x.value])} />}
+              </Card>
+            );
+          })()}
+          {(() => {
+            const ex = db.productExtras.find((x) => x.id === prod.id);
+            if (!ex?.role) return null;
+            const list = ex.role === "equipamento" ? compatibleCameras(db, prod.id) : compatibleHosts(db, prod.id);
+            return (
+              <Card title={ex.role === "equipamento" ? "Câmeras compatíveis" : "Funciona com"} className="mt-3">
+                <p className="mb-2 text-sm text-slate-600">
+                  {ex.role === "equipamento" ? SLOT_TYPES[ex.slotType ?? "none"] : `Conector: ${ex.connector ? CONNECTORS[ex.connector] : "—"}`}
+                  {ex.role === "camera" && ex.useCases?.length ? ` · Serve para: ${ex.useCases.map((u) => USE_CASES[u] ?? u).join(", ")}` : ""}
+                </p>
+                {list.length ? <div className="flex flex-wrap gap-2">{list.map((x) => <LinkBtn key={x.id} to={p(to("/cadastros/produtos/:id", { id: x.id }))}>{x.name}</LinkBtn>)}</div>
+                  : <p className="text-sm text-slate-500">Nenhum produto compatível cadastrado.</p>}
               </Card>
             );
           })()}

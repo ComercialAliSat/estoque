@@ -1,7 +1,7 @@
 // Cadastro de produtos: rótulos, tabela de origem da mercadoria, saldo e listas (grupo, categoria, centro de receitas).
 import { DomainError, audit, balance, nextId } from "./core";
 import { stockPosition } from "./stock";
-import type { Db, Id, ListItem, ListKind, Product } from "./types";
+import type { Db, Id, ListItem, ListKind, Product, ProductExtra } from "./types";
 
 export const PRODUCT_TYPES: Record<Product["recordType"], string> = {
   P: "Produto para venda",
@@ -41,11 +41,19 @@ export const duplicateProduct = (src: Product): Product => ({
 
 export const SPEC_SUGGESTIONS = ["Canais", "Inteligência artificial (IA)", "Câmera", "Armazenamento", "Conectividade", "Resolução", "Alimentação", "Compatibilidade"];
 
-/** Guarda (ou apaga, se ficou vazio) a descrição e as características do produto. */
-export function saveProductExtra(db: Db, productId: Id, description: string, specs: { name: string; value: string }[]) {
+export type ExtraMeta = Pick<ProductExtra, "role" | "slotType" | "connector" | "ai" | "useCases">;
+
+/** Guarda (ou apaga, se ficou vazio) a descrição, as características e a ficha de compatibilidade do produto. */
+export function saveProductExtra(db: Db, productId: Id, description: string, specs: { name: string; value: string }[], meta: ExtraMeta = {}) {
   const clean = specs.map((s) => ({ name: s.name.trim(), value: s.value.trim() })).filter((s) => s.name && s.value);
   const rest = db.productExtras.filter((x) => x.id !== productId);
-  db.productExtras = description.trim() || clean.length ? [...rest, { id: productId, description: description.trim(), specs: clean }] : rest;
+  const m: ExtraMeta = {};
+  if (meta.role) {
+    m.role = meta.role;
+    if (meta.role === "equipamento") { if (meta.slotType) m.slotType = meta.slotType; if (meta.ai) m.ai = true; }
+    else { if (meta.connector) m.connector = meta.connector; if (meta.useCases?.length) m.useCases = meta.useCases; }
+  }
+  db.productExtras = description.trim() || clean.length || m.role ? [...rest, { id: productId, description: description.trim(), specs: clean, ...m }] : rest;
 }
 
 export const listName = (db: Db, id: Id | undefined) => db.lists.find((x) => x.id === id)?.name ?? "—";
