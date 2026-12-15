@@ -415,14 +415,8 @@ export interface ProductExtra {
   id: Id;
   description: string;
   specs: { name: string; value: string }[];
-  /** Ficha do catálogo: papel do produto e dados que definem a compatibilidade. */
-  role?: "equipamento" | "camera";
-  /** Equipamento-base: que câmeras externas aceita. */
-  slotType?: "none" | "ahd" | "ahd-ip";
-  /** Câmera complementar: tipo de conector. */
-  connector?: "ahd" | "ip" | "ahd-360" | "ahd-unconfirmed";
-  ai?: boolean;
-  useCases?: string[];
+  /** Produtos compatíveis, escolhidos à mão no cadastro. */
+  compatible?: Id[];
 }
 
 export interface TaxType {
