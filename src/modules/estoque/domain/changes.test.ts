@@ -3,7 +3,7 @@ import { ADMIN, ADMIN2, OPER, TRAXOR, createSeedDb, nfeKey } from "../data/seed"
 import { closeConference, scanSerial } from "./inbound";
 import { importProblems, landedCost, newImport, paidRate, postImport } from "./importacao";
 import { nfeNumber } from "./nfe";
-import { duplicateProduct, emptyProduct, productQty, saveListItem } from "./products";
+import { duplicateProduct, emptyProduct, productQty, saveListItem, saveProductExtra } from "./products";
 import { saveOrder } from "./purchasing";
 import { deleteUser, setUserActive } from "./users";
 import type { ImportProcess } from "./types";
@@ -93,5 +93,15 @@ describe("duplicar produto", () => {
     expect([copy.id, copy.code, copy.name, copy.active, copy.version]).toEqual(["", "", "Câmera (cópia)", true, 1]);
     copy.fiscal!.difal = 2;
     expect(src.fiscal.difal).toBe(1);
+  });
+});
+
+describe("características do produto", () => {
+  it("guarda, limpa linhas vazias e apaga quando fica sem nada", () => {
+    const db = createSeedDb();
+    saveProductExtra(db, "p1", " Gravador 4G ", [{ name: "Canais", value: "4" }, { name: "", value: "x" }, { name: "IA", value: " " }]);
+    expect(db.productExtras).toEqual([{ id: "p1", description: "Gravador 4G", specs: [{ name: "Canais", value: "4" }] }]);
+    saveProductExtra(db, "p1", "", []);
+    expect(db.productExtras).toHaveLength(0);
   });
 });

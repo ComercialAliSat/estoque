@@ -410,6 +410,13 @@ export interface AssetTaxRow {
   cfop: string;
 }
 
+/** Descrição adicional e características do produto (canais, IA, câmera, armazenamento...). O id é o do produto. */
+export interface ProductExtra {
+  id: Id;
+  description: string;
+  specs: { name: string; value: string }[];
+}
+
 export interface TaxType {
   id: Id;
   companyId: Id;
@@ -688,6 +695,7 @@ export interface Db {
   outbounds: Outbound[];
   taxTypes: TaxType[];
   difalRules: DifalRule[];
+  productExtras: ProductExtra[];
   assetTaxRows: AssetTaxRow[];
   transfers: Transfer[];
   losses: LossRequest[];

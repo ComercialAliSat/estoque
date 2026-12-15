@@ -6,7 +6,7 @@ import type { AuditEntry, AuditNote, Company, Db, ExportLog, ListItem, Location,
 export const DOC_COLLECTIONS = [
   "services", "customers", "inbounds", "costAdjustments", "orders", "imports", "motherCodes", "invoices", "outbounds", "transfers",
   "losses", "reservations", "returns", "contracts", "workOrders", "assists", "kitOrders", "chips", "links", "inventories", "events",
-  "decisions", "hcontrol", "difalRules", "assetTaxRows",
+  "decisions", "hcontrol", "difalRules", "assetTaxRows", "productExtras",
 ] as const;
 /** Configurações únicas, também em est_docs (collection "config"). */
 export const CONFIG_KEYS = ["params", "areaTemplates"] as const;

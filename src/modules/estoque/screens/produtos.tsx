@@ -5,7 +5,7 @@ import {
   Btn, Card, DataTable, Empty, ExportBar, Field, Input, KV, LinkBtn, PageHeader, ReadOnlyBanner, Select, StatusBadge, Tabs, Textarea, useAct, useToast, type Col,
 } from "../components/ui";
 import { audit, balance, nextId } from "../domain/core";
-import { duplicateProduct, emptyProduct, LIST_KINDS, listName, ORIGINS, PRODUCT_TYPES, productQty, saveListItem, setProductActive } from "../domain/products";
+import { duplicateProduct, emptyProduct, LIST_KINDS, saveProductExtra, SPEC_SUGGESTIONS, listName, ORIGINS, PRODUCT_TYPES, productQty, saveListItem, setProductActive } from "../domain/products";
 import { parseCsv } from "../domain/sheets";
 import type { Db, ListKind, Product, ProductFiscal } from "../domain/types";
 import { brl, dt } from "../format";
@@ -85,6 +85,9 @@ function C02() {
   const source = cur ? undefined : ctx.db.products.find((x) => x.id === query.get("copiar"));
   const [f, setF] = useState<Product>(cur ? { ...cur, fiscal: cur.fiscal ?? {} } : source ? duplicateProduct(source) : emptyProduct());
   const [dirty, setDirty] = useState(false);
+  const extraOf = (cur ?? source) && ctx.db.productExtras.find((x) => x.id === (cur ?? source)!.id);
+  const [desc, setDesc] = useState(extraOf?.description ?? "");
+  const [specs, setSpecs] = useState(extraOf?.specs ?? []);
   const set = <K extends keyof Product>(k: K, v: Product[K]) => { setF((x) => ({ ...x, [k]: v })); setDirty(true); };
   const fiscal = f.fiscal ?? {};
   const setFiscal = <K extends keyof ProductFiscal>(k: K, v: ProductFiscal[K]) => set("fiscal", { ...fiscal, [k]: v });
@@ -113,6 +116,7 @@ function C02() {
         const old = db.products.find((x) => x.id === value.id)!;
         const fiscalChanged = old.ncm !== value.ncm || JSON.stringify(old.fiscal ?? {}) !== JSON.stringify(value.fiscal ?? {});
         Object.assign(old, value, { version: fiscalChanged ? old.version + 1 : old.version });
+        saveProductExtra(db, old.id, desc, specs);
         audit(db, ctx.user.id, "produto.editado", old.id);
         return old.id;
       }
@@ -120,6 +124,7 @@ function C02() {
       db.products.push(np);
       // duplicado: leva também o NCM e CFOP por estado do original
       if (source) db.productTax.push(...db.productTax.filter((x) => x.productId === source.id).map((x) => ({ ...x, productId: np.id })));
+      saveProductExtra(db, np.id, desc, specs);
       audit(db, ctx.user.id, "produto.criado", np.id);
       return np.id;
     }, { ok: "Produto salvo.", go: (pid) => p(to("/cadastros/produtos/:id", { id: pid })) });
@@ -158,6 +163,23 @@ function C02() {
             </div>
           </div>
         )}
+      </Card>
+
+      <Card title="Descrição adicional e características" className="mt-3">
+        <Field label="Descrição adicional"><Textarea rows={3} value={desc} onChange={(e) => { setDesc(e.target.value); setDirty(true); }} placeholder="Texto livre para catálogo e proposta comercial" /></Field>
+        <h3 className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">Características</h3>
+        <datalist id="spec-names">{SPEC_SUGGESTIONS.map((n) => <option key={n} value={n} />)}</datalist>
+        <div className="grid gap-2">
+          {specs.map((sp, i) => (
+            <div key={i} className="flex gap-2">
+              <Input list="spec-names" aria-label="Característica" placeholder="Ex.: Canais" className="max-w-xs" value={sp.name} onChange={(e) => { setSpecs(specs.map((x, k) => (k === i ? { ...x, name: e.target.value } : x))); setDirty(true); }} />
+              <Input aria-label="Valor" placeholder="Ex.: 4" value={sp.value} onChange={(e) => { setSpecs(specs.map((x, k) => (k === i ? { ...x, value: e.target.value } : x))); setDirty(true); }} />
+              <Btn variant="ghost" onClick={() => { setSpecs(specs.filter((_, k) => k !== i)); setDirty(true); }}>Remover</Btn>
+            </div>
+          ))}
+        </div>
+        <div className="mt-2"><Btn variant="secondary" onClick={() => { setSpecs([...specs, { name: "", value: "" }]); setDirty(true); }}>+ Característica</Btn></div>
+        <p className="mt-2 text-xs text-slate-500">Cada produto tem as suas: canais, IA, câmera, armazenamento, conectividade… Escolha da lista ou escreva outra.</p>
       </Card>
 
       <Card title="Preços" className="mt-3">
@@ -256,6 +278,16 @@ function C03() {
               ]} /></div>
             </div>
           </Card>
+          {(() => {
+            const extra = db.productExtras.find((x) => x.id === prod.id);
+            if (!extra) return null;
+            return (
+              <Card title="Descrição e características" className="mt-3">
+                {extra.description && <p className="mb-2 whitespace-pre-line text-sm">{extra.description}</p>}
+                {extra.specs.length > 0 && <KV items={extra.specs.map((x): [string, string] => [x.name, x.value])} />}
+              </Card>
+            );
+          })()}
           <Card title="Saldo por empresa e local" className="mt-3">
             {stock.every((s) => s.loc.length === 0) ? <p className="text-sm text-slate-500">Sem saldo.</p> : stock.map((s) => (
               <div key={s.cid} className="mb-2 text-sm"><strong>{db.companies.find((c) => c.id === s.cid)?.name}</strong>: {s.loc.map((x) => `${x.l.name} (${x.q})`).join(" · ")}</div>

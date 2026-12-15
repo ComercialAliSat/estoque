@@ -39,6 +39,15 @@ export const duplicateProduct = (src: Product): Product => ({
   ...structuredClone(src), id: "", code: "", name: `${src.name} (cópia)`, active: true, version: 1,
 });
 
+export const SPEC_SUGGESTIONS = ["Canais", "Inteligência artificial (IA)", "Câmera", "Armazenamento", "Conectividade", "Resolução", "Alimentação", "Compatibilidade"];
+
+/** Guarda (ou apaga, se ficou vazio) a descrição e as características do produto. */
+export function saveProductExtra(db: Db, productId: Id, description: string, specs: { name: string; value: string }[]) {
+  const clean = specs.map((s) => ({ name: s.name.trim(), value: s.value.trim() })).filter((s) => s.name && s.value);
+  const rest = db.productExtras.filter((x) => x.id !== productId);
+  db.productExtras = description.trim() || clean.length ? [...rest, { id: productId, description: description.trim(), specs: clean }] : rest;
+}
+
 export const listName = (db: Db, id: Id | undefined) => db.lists.find((x) => x.id === id)?.name ?? "—";
 
 /** Quantidade física nas empresas em vista. */
