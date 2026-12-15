@@ -5,7 +5,6 @@ import {
   Btn, Card, DataTable, Empty, ExportBar, Field, Input, KV, LinkBtn, PageHeader, ReadOnlyBanner, Select, StatusBadge, Tabs, Textarea, useAct, useToast, type Col,
 } from "../components/ui";
 import { audit, balance, nextId } from "../domain/core";
-import { loadCatalog, previewCatalog } from "../domain/catalogo";
 import { compatibleWith, duplicateProduct, emptyProduct, LIST_KINDS, saveProductExtra, SPEC_SUGGESTIONS, listName, ORIGINS, PRODUCT_TYPES, productQty, saveListItem, setProductActive } from "../domain/products";
 import { parseCsv } from "../domain/sheets";
 import type { Db, ListKind, Product, ProductFiscal } from "../domain/types";
@@ -48,11 +47,6 @@ function C01() {
       <PageHeader code="C01" title="Produtos" actions={<>
         <ExportBar name="produtos" rows={rows} cols={cols} />
         <LinkBtn to={p("/cadastros/listas")}>Grupos e categorias</LinkBtn>
-        {ctx.can("estoque", "criar") && !ctx.readOnly && <Btn variant="secondary" onClick={() => {
-          const pv = previewCatalog(ctx.db);
-          const create = pv.missing.length > 0 && confirm(`Catálogo de câmeras.\n\nJá cadastrados (só ganham o que falta, sem mexer em imagem, preço ou texto seu): ${pv.found.join(", ") || "nenhum"}.\n\nNão cadastrados: ${pv.missing.join(", ")}.\n\nOK = criar também os que faltam (NCM a preencher depois). Cancelar = só atualizar os existentes.`);
-          act((db) => loadCatalog(db, ctx.user.id, create), { ok: "Catálogo carregado." });
-        }}>Carregar catálogo de câmeras</Btn>}
         {ctx.can("estoque", "criar") && !ctx.readOnly && <><LinkBtn to={p("/cadastros/produtos/importar")}>Importar planilha</LinkBtn><LinkBtn variant="primary" to={p("/cadastros/produtos/novo")}>Novo produto</LinkBtn></>}
       </>} />
       {ctx.readOnly && <ReadOnlyBanner />}

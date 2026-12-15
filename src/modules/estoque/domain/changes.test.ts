@@ -3,7 +3,6 @@ import { ADMIN, ADMIN2, OPER, TRAXOR, createSeedDb, nfeKey } from "../data/seed"
 import { closeConference, scanSerial } from "./inbound";
 import { importProblems, landedCost, newImport, paidRate, postImport } from "./importacao";
 import { nfeNumber } from "./nfe";
-import { CATALOG, loadCatalog } from "./catalogo";
 import { compatibleWith, duplicateProduct, emptyProduct, productQty, saveListItem, saveProductExtra } from "./products";
 import { saveOrder } from "./purchasing";
 import { deleteUser, setUserActive } from "./users";
@@ -107,23 +106,13 @@ describe("características do produto", () => {
   });
 });
 
-describe("catálogo de câmeras", () => {
-  it("carrega só texto, sem mexer no existente, e a compatibilidade é a marcada à mão", () => {
+describe("produtos compatíveis", () => {
+  it("a compatibilidade é a marcada à mão e vale nos dois sentidos", () => {
     const db = createSeedDb();
-    const p0 = db.products[0];
-    p0.name = "Dashcam MC403 (minha)"; p0.image = "x"; p0.salePrice = 99;
-    saveProductExtra(db, p0.id, "meu texto", [{ name: "Canais", value: "meu" }]);
-    const r = loadCatalog(db, "u1", true);
-    expect(r.created).toBe(CATALOG.length - 1);
-    const ex = db.productExtras.find((x) => x.id === p0.id)!;
-    expect(ex.description).toBe("meu texto");
-    expect(ex.specs.find((s) => s.name === "Canais")!.value).toBe("meu");
-    expect(p0.image).toBe("x");
-    expect(compatibleWith(db, p0.id)).toHaveLength(0);
-    const cam = db.products.find((x) => x.code === "MC804A")!;
-    saveProductExtra(db, p0.id, "meu texto", [], [cam.id, p0.id]);
-    expect(compatibleWith(db, p0.id).map((x) => x.code)).toEqual(["MC804A"]);
-    expect(compatibleWith(db, cam.id).map((x) => x.id)).toEqual([p0.id]);
-    expect(() => loadCatalog(createSeedDb(), "u1", false)).toThrow();
+    const [a, b] = db.products;
+    expect(compatibleWith(db, a.id)).toHaveLength(0);
+    saveProductExtra(db, a.id, "", [], [b.id, a.id]);
+    expect(compatibleWith(db, a.id).map((x) => x.id)).toEqual([b.id]);
+    expect(compatibleWith(db, b.id).map((x) => x.id)).toEqual([a.id]);
   });
 });
