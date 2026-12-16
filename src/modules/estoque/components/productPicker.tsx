@@ -1,7 +1,7 @@
-// Campo de produto com busca: escreve parte do código ou do nome e escolhe na lista filtrada.
+// Escolha de produto: lista para rolar, mais um campo para escrever o código ou o nome.
 import { useState } from "react";
 import type { Product } from "../domain/types";
-import { Input } from "./ui";
+import { Input, Select } from "./ui";
 
 const plain = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 const label = (p: Product) => `${p.code} · ${p.name}`;
@@ -12,31 +12,25 @@ export function matchProducts(options: Product[], query: string): Product[] {
   return options.filter((p) => words.every((w) => plain(label(p)).includes(w)));
 }
 
+/** Lista para rolar e escolher, mais um campo para escrever: ao digitar, a lista filtra e o primeiro resultado já fica escolhido. */
 export function ProductPicker({ options, value, onChange, ariaLabel }: { options: Product[]; value: string; onChange: (id: string) => void; ariaLabel: string }) {
-  const [query, setQuery] = useState<string | null>(null); // null = fechado
+  const [query, setQuery] = useState("");
+  const found = matchProducts(options, query);
   const selected = options.find((p) => p.id === value);
-  const found = query === null ? [] : matchProducts(options, query);
-  const pick = (id: string) => { onChange(id); setQuery(null); };
+  const list = selected && !found.includes(selected) ? [selected, ...found] : found;
   return (
-    <div className="relative min-w-0 flex-1">
-      <Input aria-label={ariaLabel} role="combobox" aria-expanded={query !== null} autoComplete="off" placeholder="Digite o código ou o nome do produto"
-        value={query ?? (selected ? label(selected) : "")}
-        onFocus={() => setQuery("")} onBlur={() => setQuery(null)} onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") setQuery(null);
-          if (e.key === "Enter") { e.preventDefault(); if (found[0]) pick(found[0].id); }
-        }} />
-      {query !== null && (
-        <ul role="listbox" className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-md border border-slate-300 bg-white text-sm shadow-lg">
-          {found.map((p) => (
-            <li key={p.id} role="option" aria-selected={p.id === value}>
-              {/* onMouseDown: escolhe antes de o campo perder o foco */}
-              <button type="button" className="block w-full px-3 py-2 text-left hover:bg-sky-50" onMouseDown={(e) => { e.preventDefault(); pick(p.id); }}>{label(p)}</button>
-            </li>
-          ))}
-          {found.length === 0 && <li className="px-3 py-2 text-slate-500">Nenhum produto encontrado.</li>}
-        </ul>
-      )}
+    <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[14rem_1fr]">
+      <Input aria-label={`Procurar ${ariaLabel.toLowerCase()}`} autoComplete="off" placeholder="Escreva para procurar" value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          const first = e.target.value.trim() ? matchProducts(options, e.target.value)[0] : undefined;
+          if (first) onChange(first.id);
+        }}
+        onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} />
+      <Select aria-label={ariaLabel} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{query.trim() && found.length === 0 ? "Nenhum produto encontrado" : "Escolha o produto"}</option>
+        {list.map((p) => <option key={p.id} value={p.id}>{label(p)}</option>)}
+      </Select>
     </div>
   );
 }
