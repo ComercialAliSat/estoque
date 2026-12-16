@@ -141,9 +141,11 @@ export function Field({ label, hint, children, className = "" }: { label: string
     </label>
   );
 }
-export const Input = (p: InputHTMLAttributes<HTMLInputElement>) => <input {...p} className={`${inputCls} ${p.className ?? ""}`} />;
-export const Select = (p: SelectHTMLAttributes<HTMLSelectElement>) => <select {...p} className={`${inputCls} ${p.className ?? ""}`} />;
-export const Textarea = (p: TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea {...p} className={`${inputCls} ${p.className ?? ""}`} />;
+// largura informada por quem usa substitui o w-full (senão o w-full vence e o campo ocupa a linha toda)
+const cls = (extra = "") => `${/(^|\s)w-/.test(extra) ? inputCls.replace("w-full ", "") : inputCls} ${extra}`;
+export const Input = (p: InputHTMLAttributes<HTMLInputElement>) => <input {...p} className={cls(p.className)} />;
+export const Select = (p: SelectHTMLAttributes<HTMLSelectElement>) => <select {...p} className={cls(p.className)} />;
+export const Textarea = (p: TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea {...p} className={cls(p.className)} />;
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
