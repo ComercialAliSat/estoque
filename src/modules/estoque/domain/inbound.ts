@@ -57,7 +57,8 @@ export function createInbound(db: Db, input: NewInbound, by: string): Inbound {
   const inbound: Inbound = {
     id: nextId(db, "ent"),
     companyId: input.companyId,
-    number: `ENT-${String(db.inbounds.length + 1).padStart(4, "0")}`,
+    // maior número + 1, para não repetir depois de uma exclusão
+    number: `ENT-${String(db.inbounds.reduce((a, i) => Math.max(a, Number(i.number.replace(/\D/g, "")) || 0), 0) + 1).padStart(4, "0")}`,
     supplierId: input.supplierId,
     nfeKey: key,
     orderId: input.orderId,
@@ -75,6 +76,22 @@ export function createInbound(db: Db, input: NewInbound, by: string): Inbound {
   db.inbounds.push(inbound);
   audit(db, by, "entrada.criada", inbound.id, inbound.companyId);
   return inbound;
+}
+
+/** Só entrada que ainda não foi fechada pode ser excluída: nada dela chegou ao estoque. */
+export const canDeleteInbound = (inb: Inbound) => inb.status === "rascunho" || inb.status === "em_conferencia" || inb.status === "divergente";
+
+export function deleteInbound(db: Db, inboundId: Id, by: string) {
+  const inb = mustInbound(db, inboundId);
+  if (!canDeleteInbound(inb)) throw new DomainError("estado", "Entrada finalizada não pode ser excluída: use o estorno.");
+  db.inbounds = db.inbounds.filter((i) => i.id !== inb.id);
+  // importação que ficou sem nenhuma entrada volta a ficar aberta, para ser corrigida e lançada de novo
+  const imp = db.imports.find((x) => x.id === inb.importId);
+  if (imp && !db.inbounds.some((i) => i.importId === imp.id && i.status !== "estornada")) {
+    imp.rateioClosed = false;
+    imp.status = "em_transito";
+  }
+  audit(db, by, "entrada.excluida", inb.id, inb.companyId, `${inb.number} · chave ${inb.nfeKey}`);
 }
 
 export function startConference(db: Db, inboundId: Id, by: string) {

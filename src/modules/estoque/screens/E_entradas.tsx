@@ -7,8 +7,7 @@ import {
 import { findSerial } from "../domain/core";
 import {
   adjustClosedCost, applyPriceSheet, closeConference, conferenceSummary, createInbound, decideDivergence, previewPriceSheet, requestDivergence,
-  reverseInbound, scanSerial, setLotPrice, setSerialPrice, startConference, undoScan, validateNfeKey,
-} from "../domain/inbound";
+  reverseInbound, scanSerial, setLotPrice, setSerialPrice, startConference, undoScan, validateNfeKey, canDeleteInbound, deleteInbound } from "../domain/inbound";
 import { resolveScan } from "../domain/mothercode";
 import { parseNfeXml } from "../domain/nfe";
 import { parseCsv } from "../domain/sheets";
@@ -28,6 +27,17 @@ function useInbound() {
 }
 const NotFound = () => <Empty text="Entrada não encontrada nesta empresa." action={<LinkBtn to={p("/estoque/entradas")}>Voltar</LinkBtn>} />;
 
+/** Excluir entrada não finalizada (rascunho, em conferência ou divergente). */
+function DeleteInbound({ inb, after }: { inb: Inbound; after?: () => void }) {
+  const ctx = useCtx();
+  const act = useAct();
+  if (ctx.readOnly || !ctx.can("estoque", "editar") || !canDeleteInbound(inb)) return null;
+  return (
+    <ConfirmButton label="Excluir" message={`Excluir a entrada ${inb.number}${inb.scans.length ? ` e as ${inb.scans.length} série(s) já lidas` : ""}? Nada dela chegou ao estoque. Não dá para desfazer.`}
+      onConfirm={() => { if (act((db) => deleteInbound(db, inb.id, ctx.user.id), { ok: "Entrada excluída." }).ok) after?.(); }} />
+  );
+}
+
 // ---- E01 ----
 function E01() {
   const ctx = useCtx();
@@ -40,6 +50,7 @@ function E01() {
     { h: "Situação fiscal", cell: (i) => <StatusBadge s={i.fiscalStatus} />, export: (i) => i.fiscalStatus },
     { h: "Conferência", cell: (i) => <StatusBadge s={i.status} />, export: (i) => i.status },
     { h: "Lidas / esperadas", cell: (i) => `${i.scans.length} / ${i.items.reduce((a, x) => a + x.qty, 0)}`, right: true, export: (i) => `${i.scans.length}/${i.items.reduce((a, x) => a + x.qty, 0)}` },
+    { h: "", cell: (i) => <span className="flex justify-end" onClick={(e) => e.stopPropagation()}><DeleteInbound inb={i} /></span> },
   ];
   return (
     <>
@@ -145,6 +156,7 @@ function E03() {
         <div className="mt-4 flex gap-2">
           <Btn disabled={ctx.readOnly || missing || inb.status === "fechada"} onClick={() => act((db) => startConference(db, inb.id, ctx.user.id), { ok: "Conferência iniciada.", go: p(to("/estoque/entradas/:id/conferencia", { id: inb.id })) })}>Iniciar conferência</Btn>
           <Btn variant="secondary" onClick={() => nav(p("/estoque/entradas"))}>Salvar e sair</Btn>
+          <DeleteInbound inb={inb} after={() => nav(p("/estoque/entradas"))} />
         </div>
       </Card>
     </>
@@ -242,6 +254,7 @@ function E04() {
       <PageHeader code="E04" title={`Conferência ${inb.number}`} subtitle={`${sum.read} de ${sum.expected} lidas`} actions={<>
         <Btn variant="secondary" onClick={() => nav(p("/estoque/entradas"))}>Salvar e continuar depois</Btn>
         <LinkBtn to={p(to("/estoque/entradas/:id/divergencias", { id: inb.id }))}>Revisar divergências</LinkBtn>
+        <DeleteInbound inb={inb} after={() => nav(p("/estoque/entradas"))} />
       </>} />
       {readOnly && <div className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{inb.status === "fechada" ? "Entrada fechada." : "Outra pessoa já está conferindo (ou visão Grupo): abre só para ver."}</div>}
       {!online && <div className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">Sem internet: as leituras ficam salvas neste aparelho e sobem sozinhas quando a conexão voltar. Fechar a conferência exige internet.</div>}
