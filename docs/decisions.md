@@ -34,4 +34,5 @@ Formato: data · dúvida · escolha · motivo.
 
 - Kits (C19): o kit não tem estoque próprio. A disponibilidade é calculada pelos componentes e a venda baixa cada um quando a nota é autorizada. As ordens de montagem (J14 a J16) saíram do menu.
 
-- ICMS na venda (16/12/2026, informado pelo usuário; confirmar com o contador): imobilizado CST 41, CFOP 5551/6551, sem tributos, cBenef RS051514; revenda CST 51, CFOP 5102/6102, 17% com diferimento de 29,4118%, cBenef RS5052158.
+- ICMS na venda (16/12/2026, informado pelo usuário; confirmar com o contador): imobilizado CST 41, CFOP 5551/6551, sem tributos, cBenef RS051514; revenda CST 51, CFOP 5102/6102, 17% com diferimento de 29,4118%, cBenef RS052158.
+- Remessa para troca/substituição (saída "troca"): CFOP 5949/6949, sem cBenef, ICMS 0; imobilizado CST 41; revenda CST 00 com a alíquota estadual (17% no RS; 12% ou 7% fora; 4% importado).

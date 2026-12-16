@@ -24,7 +24,7 @@ import { useCtx } from "../session";
 const custName = (db: Db, id?: string) => db.customers.find((c) => c.id === id)?.name ?? "—";
 const invOf = (db: Db, o: Outbound) => db.invoices.find((i) => i.id === o.invoiceId);
 const NF = () => <Empty text="Registro não encontrado nesta empresa." action={<LinkBtn to={p("/estoque/saidas")}>Voltar</LinkBtn>} />;
-const KIND_LABEL: Record<OutboundKind, string> = { venda: "Venda", comodato: "Comodato", transferencia: "Transferência", perda: "Perda", os: "Saída para OS", devolucao_fornecedor: "Devolução a fornecedor" };
+const KIND_LABEL: Record<OutboundKind, string> = { venda: "Venda", comodato: "Comodato", transferencia: "Transferência", perda: "Perda", os: "Saída para OS", devolucao_fornecedor: "Devolução a fornecedor", troca: "Remessa para troca/substituição" };
 
 // ---- G01 ----
 function G01() {
@@ -62,14 +62,14 @@ function G02() {
   const suggested = company ? suggestTaxType(ctx.db, { companyId: company.id, operation: op, customerId: f.customerId }) : undefined;
   const taxTypes = ctx.db.taxTypes.filter((t) => company && t.companyId === company.id && t.active);
   const taxId = f.taxTypeId || suggested?.id || "";
-  const needsCustomer = f.kind === "venda" || f.kind === "comodato";
+  const needsCustomer = f.kind === "venda" || f.kind === "comodato" || f.kind === "troca";
   return (
     <>
       <PageHeader code="G02" title="Nova saída" />
       {ctx.readOnly && <ReadOnlyBanner />}
       <Card>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Tipo"><Select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as OutboundKind })}>{(["venda", "comodato", "devolucao_fornecedor", "os"] as OutboundKind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</Select></Field>
+          <Field label="Tipo"><Select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as OutboundKind })}>{(["venda", "comodato", "troca", "devolucao_fornecedor", "os"] as OutboundKind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</Select></Field>
           <Field label="Empresa"><Input disabled value={company?.name ?? "—"} /></Field>
           <Field label="Cliente"><Select value={f.customerId} onChange={(e) => setF({ ...f, customerId: e.target.value })}><option value="">{needsCustomer ? "Escolha…" : "(opcional)"}</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
           <Field label="Origem: reserva do CRM"><Select value={f.reservationId} onChange={(e) => setF({ ...f, reservationId: e.target.value })}><option value="">Sem reserva</option>{reservations.map((r) => <option key={r.id} value={r.id}>{r.id} · {r.serials.length} série(s)</option>)}</Select></Field>
@@ -133,7 +133,7 @@ function G03() {
       <Card>
         <form onSubmit={(e) => { e.preventDefault(); add(val); }} className="flex flex-wrap gap-2">
           <Input autoFocus className="max-w-sm font-mono" placeholder="Leia a série ou o código-mãe" value={val} onChange={(e) => setVal(e.target.value)} disabled={!editable} aria-label="Campo de leitura" />
-          {o.kind === "venda" && <Input className="w-36" type="number" min={0} step="0.01" placeholder="Valor unitário" value={value} onChange={(e) => setValue(e.target.value)} aria-label="Valor unitário" />}
+          {(o.kind === "venda" || o.kind === "troca") && <Input className="w-36" type="number" min={0} step="0.01" placeholder="Valor unitário" value={value} onChange={(e) => setValue(e.target.value)} aria-label="Valor unitário" />}
           <Btn type="submit" disabled={!editable}>Adicionar</Btn>
         </form>
         {o.kind === "venda" && ctx.db.products.some(isKit) && (

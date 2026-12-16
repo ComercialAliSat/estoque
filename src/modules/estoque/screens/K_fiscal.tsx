@@ -1,4 +1,4 @@
-import { applySaleTax, saleTax } from "../domain/saleTax";
+import { applySaleTax, exchangeTax, saleTax } from "../domain/saleTax";
 import { useRef, useState, type ComponentType } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -87,16 +87,18 @@ function K02() {
   // Venda: CST, CFOP e ICMS seguem o tipo do produto (imobilizado ou revenda). DIFAL só sobre revenda, a não contribuinte.
   const customer = ctx.db.customers.find((c) => c.id === customerId);
   const productOf = (serial?: string, productId?: string) => ctx.db.products.find((x) => x.id === (productId ?? ctx.db.serials.find((y) => y.serial === serial)?.productId));
+  const exchange = outbound?.kind === "troca";
+  const ruled = operation === "venda" || exchange;
   const taxOf = (i: { serial?: string; productId?: string; qty: number; unit: number }) => {
-    const prod = operation === "venda" ? productOf(i.serial, i.productId) : undefined;
-    return prod ? saleTax(prod, customer?.uf, i.qty * i.unit) : undefined;
+    const prod = ruled ? productOf(i.serial, i.productId) : undefined;
+    return prod ? (exchange ? exchangeTax : saleTax)(prod, customer?.uf, i.qty * i.unit) : undefined;
   };
   const cfopOf = () => tt?.cfop ?? "";
   // PIS, COFINS e IPI continuam vindo do tipo de tributação, só sobre mercadoria de revenda
   const otherTaxes = (value: number) => (tt ? previewTaxes({ ...tt, icms: 0 }, [{ qty: 1, unitValue: value }]).total : 0);
   const taxes = items.map(taxOf);
   const resale = items.reduce((a, i, k) => a + (taxes[k]?.kind === "revenda" ? i.qty * i.unit : 0), 0);
-  const saleTotal = taxes.some(Boolean) ? round2(taxes.reduce((a, t) => a + (t?.icms ?? 0), 0) + otherTaxes(resale)) : undefined;
+  const saleTotal = exchange ? 0 : taxes.some(Boolean) ? round2(taxes.reduce((a, t) => a + (t?.icms ?? 0), 0) + otherTaxes(resale)) : undefined;
   const difal = operation === "venda" && customer && !customer.taxpayer ? currentDifal(ctx.db, customer.uf) : undefined;
   const difalTotal = difal ? difalValue(saleTotal === undefined ? total : resale, difal) : 0;
   const previewTotal = saleTotal ?? prev?.total ?? 0;
@@ -110,7 +112,8 @@ function K02() {
         const inv = requestOutboundInvoice(db, o.id, ctx.user.id);
         const dbInv = db.invoices.find((i) => i.id === inv.id)!;
         dbInv.taxTypeId = o.taxTypeId;
-        if (dbInv.operation === "venda") dbInv.taxTotal = round2(applySaleTax(db, dbInv).icms + otherTaxes(resale) + difalTotal);
+        if (exchange) dbInv.taxTotal = round2(applySaleTax(db, dbInv, true).icms);
+        else if (dbInv.operation === "venda") dbInv.taxTotal = round2(applySaleTax(db, dbInv).icms + otherTaxes(resale) + difalTotal);
         else {
           dbInv.taxTotal = round2((prev?.total ?? 0) + difalTotal);
           dbInv.items.forEach((it) => { it.cfop = cfopOf(); });
@@ -151,12 +154,12 @@ function K02() {
         )}
         <div className="mt-3"><DataTable rows={items} cols={[{ h: "Item", cell: (i) => i.desc }, { h: "Série", cell: (i) => i.serial ?? "—" }, { h: "Qtd", cell: (i) => i.qty, right: true }, { h: "Valor", cell: (i) => brl(i.unit), right: true },
           { h: "CFOP", cell: (i) => taxOf(i)?.cfop ?? (cfopOf() || "—") },
-          ...(operation === "venda" ? [
+          ...(ruled ? [
             { h: "CST", cell: (i: (typeof items)[number]) => taxOf(i)?.cst ?? "—" },
             { h: "BC ICMS", cell: (i: (typeof items)[number]) => brl(taxOf(i)?.base ?? 0), right: true },
             { h: "Alíq. / dif.", cell: (i: (typeof items)[number]) => { const t = taxOf(i); return t ? `${t.rate}% / ${t.deferral.toLocaleString("pt-BR")}%` : "—"; }, right: true },
             { h: "ICMS", cell: (i: (typeof items)[number]) => brl(taxOf(i)?.icms ?? 0), right: true },
-            { h: "cBenef", cell: (i: (typeof items)[number]) => taxOf(i)?.cbenef ?? "—" },
+            { h: "cBenef", cell: (i: (typeof items)[number]) => taxOf(i)?.cbenef || "—" },
           ] : [{ h: "Impostos", cell: (i: (typeof items)[number]) => (tt ? brl(previewTaxes(tt, [{ qty: i.qty, unitValue: i.unit }]).total) : "—"), right: true }]),
         ]} /></div>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
@@ -164,7 +167,7 @@ function K02() {
           <Field label="Transporte"><Input value={transport} onChange={(e) => setTransport(e.target.value)} placeholder="Transportadora / frete" /></Field>
           <Field label="Teste do provedor simulado"><Select value={fail} onChange={(e) => setFail(e.target.value as typeof fail)}><option value="">Autorizar normalmente</option><option value="erro">Simular rejeição (com erro)</option><option value="nao_transmitida">Simular falha de comunicação</option></Select></Field>
         </div>
-        <p className="mt-2 text-sm">Impostos da prévia: <strong>{brl(previewTotal)}</strong>. {saleTotal === undefined ? "Alíquotas vêm do tipo de tributação." : "ICMS pela regra de venda (imobilizado ou revenda); PIS, COFINS e IPI pelo tipo de tributação."}</p>
+        <p className="mt-2 text-sm">Impostos da prévia: <strong>{brl(previewTotal)}</strong>. {saleTotal === undefined ? "Alíquotas vêm do tipo de tributação." : exchange ? "Remessa para troca/substituição: sem imposto a pagar." : "ICMS pela regra de venda (imobilizado ou revenda); PIS, COFINS e IPI pelo tipo de tributação."}</p>
         {difal && <p className="mt-1 text-sm">DIFAL RS → {difal.uf} ({difal.rate}% + FCP {difal.fcp}%): <strong>{brl(difalTotal)}</strong>. Venda a não contribuinte.</p>}
         <div className="mt-4 flex gap-2">
           <ConfirmButton variant="primary" label="Transmitir" message="Transmitir a nota SIMULADA. Só com a nota autorizada o estoque baixa (RN-015)." disabled={ctx.readOnly || !company || !ctx.can("fiscal", "confirmar")} onConfirm={transmit} />
@@ -201,7 +204,7 @@ function K03() {
         {ob ? <LinkBtn to={p(to("/estoque/saidas/:id", { id: ob.id }))}>Voltar</LinkBtn> : <LinkBtn to={p("/fiscal/notas")}>Voltar</LinkBtn>}</>} />
       <div className="mb-3 rounded-md border-2 border-amber-400 bg-amber-50 px-3 py-2 text-center text-sm font-bold text-amber-900">{SIMULATED_LABEL.toUpperCase()}</div>
       <Card><KV items={[["Empresa", ctx.db.companies.find((c) => c.id === inv.companyId)?.name], ["Operação", inv.operation], ["Cliente", cust(ctx.db, inv.customerId)], ["Chave (fictícia)", <span key="k" className="break-all font-mono text-xs">{inv.key ?? "—"}</span>], ["Protocolo", protocol(inv)], ["Total", brl(inv.total)], ["Impostos", brl(inv.taxTotal)], ...(margin !== null && inv.status === "autorizada" ? ([["Margem dos itens vendidos", brl(margin)]] as [string, string][]) : [])]} /></Card>
-      <Card title="Itens" className="mt-3"><DataTable rows={inv.items} cols={[{ h: "Série", cell: (i) => i.serial ?? "—" }, { h: "Qtd", cell: (i) => i.qty, right: true }, { h: "Valor", cell: (i) => brl(i.unitValue), right: true }, { h: "CFOP", cell: (i) => i.cfop || "—" }, { h: "CST", cell: (i) => i.cst ?? "—" }, { h: "BC ICMS", cell: (i) => (i.icmsBase === undefined ? "—" : brl(i.icmsBase)), right: true }, { h: "ICMS", cell: (i) => (i.icms === undefined ? "—" : brl(i.icms)), right: true }, { h: "cBenef", cell: (i) => i.cbenef ?? "—" }, ...(ctx.seeCost ? [{ h: "Custo", cell: (i: Invoice["items"][number]) => brl(ctx.db.serials.find((s) => s.serial === i.serial)?.cost), right: true }] : [])]} /></Card>
+      <Card title="Itens" className="mt-3"><DataTable rows={inv.items} cols={[{ h: "Série", cell: (i) => i.serial ?? "—" }, { h: "Qtd", cell: (i) => i.qty, right: true }, { h: "Valor", cell: (i) => brl(i.unitValue), right: true }, { h: "CFOP", cell: (i) => i.cfop || "—" }, { h: "CST", cell: (i) => i.cst ?? "—" }, { h: "BC ICMS", cell: (i) => (i.icmsBase === undefined ? "—" : brl(i.icmsBase)), right: true }, { h: "ICMS", cell: (i) => (i.icms === undefined ? "—" : brl(i.icms)), right: true }, { h: "cBenef", cell: (i) => i.cbenef || "—" }, ...(ctx.seeCost ? [{ h: "Custo", cell: (i: Invoice["items"][number]) => brl(ctx.db.serials.find((s) => s.serial === i.serial)?.cost), right: true }] : [])]} /></Card>
       <Card title="Eventos" className="mt-3"><DataTable rows={inv.events} cols={[{ h: "Quando", cell: (e) => dt(e.at) }, { h: "Evento", cell: (e) => e.type }, { h: "Detalhe", cell: (e) => e.reason }, { h: "Por", cell: (e) => ctx.db.profiles.find((x) => x.id === e.by)?.name }]} /></Card>
       <Card title="XML (exemplo, simulado)" className="mt-3"><pre className="max-h-48 overflow-auto rounded bg-slate-900 p-3 text-xs text-slate-100">{xml}</pre></Card>
     </>

@@ -370,7 +370,7 @@ export interface Invoice {
   createdAt: string;
 }
 
-export type OutboundKind = "venda" | "comodato" | "transferencia" | "perda" | "os" | "devolucao_fornecedor";
+export type OutboundKind = "venda" | "comodato" | "transferencia" | "perda" | "os" | "devolucao_fornecedor" | "troca";
 export interface Outbound {
   id: Id;
   companyId: Id;

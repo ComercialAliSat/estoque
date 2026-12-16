@@ -106,7 +106,7 @@ export interface NewOutbound {
 }
 
 export function createOutbound(db: Db, input: NewOutbound, _by: string): Outbound {
-  if (input.kind === "venda" || input.kind === "comodato") {
+  if (input.kind === "venda" || input.kind === "comodato" || input.kind === "troca") {
     const missing = customerFiscalComplete(db.customers.find((c) => c.id === input.customerId));
     if (missing.length) {
       throw new DomainError("cliente_incompleto", `Cadastro fiscal do cliente incompleto: ${missing.join(", ")}.`);
@@ -168,6 +168,7 @@ const OP_BY_KIND: Record<OutboundKind, "venda" | "comodato" | "remessa" | "perda
   perda: "perda",
   os: "remessa",
   devolucao_fornecedor: "devolucao",
+  troca: "remessa",
 };
 
 /** Segue para a nota (K02). Saída fica "aguardando nota" e NÃO baixa estoque (RN-015). */
@@ -202,7 +203,7 @@ export function requestOutboundInvoice(db: Db, outboundId: Id, by: string) {
     },
     by,
   );
-  if (inv.operation === "venda") inv.taxTotal = round2(applySaleTax(db, inv).icms);
+  if (o.kind === "venda" || o.kind === "troca") inv.taxTotal = round2(applySaleTax(db, inv, o.kind === "troca").icms);
   o.invoiceId = inv.id;
   o.status = "aguardando_nota";
   return inv;
@@ -281,6 +282,14 @@ function applyOutboundStock(db: Db, o: Outbound, by: string) {
         idempotencyKey: `saida:${o.id}:${s.serial}`, by,
       });
       updateSerial(db, s, { commercial: "comodato", locationId: dest, custody: customer?.name ?? "Cliente" }, by, o.id);
+    } else if (o.kind === "troca") {
+      // o desfecho "ajuste" é o que o banco aceita para saída que não é venda nem comodato
+      postMovement(db, {
+        companyId: o.companyId, productId: s.productId, serialId: s.id, qty: 1, kind: "saida",
+        fromLocationId: fromLoc, toLocationId: null, outcome: "ajuste", reason: "Remessa para troca/substituição",
+        refType: "saida", refId: o.id, idempotencyKey: `saida:${o.id}:${s.serial}`, by,
+      });
+      updateSerial(db, s, { commercial: "baixado", locationId: null, custody: customer?.name ?? "Cliente" }, by, o.id);
     } else {
       postMovement(db, {
         companyId: o.companyId, productId: s.productId, serialId: s.id, qty: 1, kind: "saida",
