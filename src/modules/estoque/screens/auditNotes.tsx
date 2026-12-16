@@ -5,6 +5,7 @@ import {
   Badge, Btn, Card, ConfirmButton, DataTable, Empty, ExportBar, Field, Input, KV, LinkBtn, NoPermission, PageHeader, ReadOnlyBanner,
   Select, Textarea, useAct, useToast, type Col,
 } from "../components/ui";
+import { ProductCombo } from "../components/productPicker";
 import { AUDIT_NOTE_LABEL, AUDIT_REASONS, entryProblem, exitProblem, itemTotals, postAuditNote } from "../domain/adjustments";
 import { findSerial, normalizeCode } from "../domain/core";
 import { parseSerialList } from "../domain/mothercode";
@@ -134,7 +135,7 @@ function H09() {
 
       <Card title="Adicionar item" className="mt-3">
         <div className="grid gap-3 sm:grid-cols-4">
-          <Field label="Produto" className="sm:col-span-2"><Select value={line.productId} disabled={d.reading.length > 0 && !!product} onChange={(e) => setLine({ ...line, productId: e.target.value })}><option value="">Escolha…</option>{db.products.filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</Select></Field>
+          <Field label="Produto" className="sm:col-span-2"><ProductCombo ariaLabel="Produto" value={line.productId} disabled={d.reading.length > 0 && !!product} onChange={(productId) => setLine({ ...line, productId })} options={db.products.filter((x) => x.active)} /></Field>
           {(entrada || !serialized) && <Field label="Valor unitário (R$)"><Input type="number" min={0} step="0.01" value={line.unitCost} onChange={(e) => setLine({ ...line, unitCost: e.target.value })} /></Field>}
           {product && !serialized && <Field label="Quantidade"><Input type="number" min={1} value={line.qty} onChange={(e) => setLine({ ...line, qty: e.target.value })} /></Field>}
           <Field label="Preencher com um tipo de tributação" className="sm:col-span-2"><Select value="" onChange={(e) => applyTaxType(e.target.value)}><option value="">Digitar à mão</option>{taxTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
