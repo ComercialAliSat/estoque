@@ -1,6 +1,7 @@
 import {
   DomainError,
   atomic,
+  round2,
   audit,
   balance,
   reverseMovement,
@@ -14,6 +15,7 @@ import {
   updateSerial,
 } from "./core";
 import { createInvoiceDraft, customerFiscalComplete, transmitInvoice, type TransmitOptions } from "./fiscal";
+import { applySaleTax } from "./saleTax";
 import type { Db, Id, Outbound, OutboundKind, Reservation, Serial } from "./types";
 
 // ---------- Elegibilidade ----------
@@ -200,6 +202,7 @@ export function requestOutboundInvoice(db: Db, outboundId: Id, by: string) {
     },
     by,
   );
+  if (inv.operation === "venda") inv.taxTotal = round2(applySaleTax(db, inv).icms);
   o.invoiceId = inv.id;
   o.status = "aguardando_nota";
   return inv;

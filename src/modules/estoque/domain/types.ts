@@ -362,7 +362,7 @@ export interface Invoice {
   customerId?: Id;
   taxTypeId?: Id;
   outboundId?: Id;
-  items: { productId: Id; serial?: string; qty: number; unitValue: number; cfop: string }[];
+  items: { productId: Id; serial?: string; qty: number; unitValue: number; cfop: string; cst?: string; cbenef?: string; icmsBase?: number; icmsRate?: number; icmsDeferral?: number; icms?: number }[];
   total: number;
   taxTotal: number;
   events: { at: string; type: string; reason?: string; by: string }[];

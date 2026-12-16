@@ -33,3 +33,5 @@ Formato: data · dúvida · escolha · motivo.
 - 2026-12-14 · Política DIFAL (C17) e tributação do ativo imobilizado (C18). · DIFAL: registro novo a cada alteração; cálculo = valor × (percentual + FCP) na venda a não contribuinte. Ativo imobilizado: CFOP da tabela nos produtos marcados. · Confirmar com o contador: fórmula, faixas de AP e PR e o sentido das duas colunas zeradas.
 
 - Kits (C19): o kit não tem estoque próprio. A disponibilidade é calculada pelos componentes e a venda baixa cada um quando a nota é autorizada. As ordens de montagem (J14 a J16) saíram do menu.
+
+- ICMS na venda (16/12/2026, informado pelo usuário; confirmar com o contador): imobilizado CST 41, CFOP 5551/6551, sem tributos, cBenef RS051514; revenda CST 51, CFOP 5102/6102, 17% com diferimento de 29,4118%, cBenef RS5052158.
