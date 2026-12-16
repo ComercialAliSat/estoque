@@ -9,9 +9,10 @@ import { suggestTaxType } from "../domain/fiscal";
 import {
   createTransfer, decideLoss, editTransferValue, receiveTransfer, requestLoss, reviewTransfer, sendTransfer,
 } from "../domain/logistics";
+import { addKitToOutbound, isKit, kitAvailable, removeKitFromOutbound, swapKitSerial } from "../domain/kits";
 import { resolveScan } from "../domain/mothercode";
 import {
-  addOutboundSerial, createOutbound, createReturn, registerShipping, removeOutboundSerial, reviewOutbound, triageReturn,
+  addOutboundSerial, createOutbound, outboundMaterials, createReturn, registerShipping, removeOutboundSerial, reviewOutbound, triageReturn,
 } from "../domain/sales";
 import { openAssist } from "../domain/logistics";
 import type { Db, Outbound, OutboundKind } from "../domain/types";
@@ -97,6 +98,8 @@ function G03() {
   const nav = useNavigate();
   const [val, setVal] = useState("");
   const [value, setValue] = useState("");
+  const [kitForm, setKit] = useState({ id: "", qty: "1", price: "" });
+  const [swap, setSwap] = useState<{ old: string; code: string } | null>(null);
   const o = ctx.db.outbounds.find((x) => x.id === id && ctx.companyIds.includes(x.companyId));
   useEffect(() => {
     const pend = takePending("saida");
@@ -133,11 +136,30 @@ function G03() {
           {o.kind === "venda" && <Input className="w-36" type="number" min={0} step="0.01" placeholder="Valor unitário" value={value} onChange={(e) => setValue(e.target.value)} aria-label="Valor unitário" />}
           <Btn type="submit" disabled={!editable}>Adicionar</Btn>
         </form>
+        {o.kind === "venda" && ctx.db.products.some(isKit) && (
+          <div className="mt-3 rounded-lg border border-slate-200 p-3">
+            <h3 className="mb-2 text-sm font-semibold">Vender kit</h3>
+            <div className="flex flex-wrap gap-2">
+              <Select aria-label="Kit" className="max-w-sm" value={kitForm.id} disabled={!editable} onChange={(e) => setKit({ ...kitForm, id: e.target.value, price: ctx.db.products.find((x) => x.id === e.target.value)?.salePrice?.toString() ?? "" })}>
+                <option value="">Escolha o kit…</option>
+                {ctx.db.products.filter((x) => isKit(x) && x.active).map((x) => <option key={x.id} value={x.id}>{x.name} ({kitAvailable(ctx.db, o.companyId, x.id)} disponíveis)</option>)}
+              </Select>
+              <Input aria-label="Quantidade de kits" type="number" min={1} className="w-24" value={kitForm.qty} onChange={(e) => setKit({ ...kitForm, qty: e.target.value })} />
+              <Input aria-label="Preço do kit" type="number" min={0} step="0.01" placeholder="Preço do kit" className="w-36" value={kitForm.price} onChange={(e) => setKit({ ...kitForm, price: e.target.value })} />
+              <Btn disabled={!editable || !kitForm.id} onClick={() => { const r = act((db) => addKitToOutbound(db, o.id, kitForm.id, Number(kitForm.qty), Number(kitForm.price) || 0), { ok: "Kit separado." }); if (r.ok) setKit({ id: "", qty: "1", price: "" }); }}>Adicionar kit</Btn>
+            </div>
+            {!!o.kits?.length && <ul className="mt-2 text-sm">{o.kits.map((k, i) => (
+              <li key={i}>{k.qty} × {ctx.db.products.find((x) => x.id === k.kitProductId)?.name} · {brl(k.price * k.qty)}{k.materials.map((m) => ` · ${m.qty}× ${ctx.db.products.find((x) => x.id === m.productId)?.name}`).join("")} {editable && <Btn variant="ghost" onClick={() => { act((db) => removeKitFromOutbound(db, o.id, i)); }}>Remover kit</Btn>}</li>
+            ))}</ul>}
+          </div>
+        )}
         <div className="mt-3">
           <DataTable rows={o.serials} cols={[
             { h: "Série", cell: (s) => s }, { h: "Produto", cell: (s) => ctx.db.products.find((x) => x.id === findSerial(ctx.db, s)?.productId)?.name },
             { h: "Local", cell: (s) => ctx.db.locations.find((l) => l.id === findSerial(ctx.db, s)?.locationId)?.name }, { h: "Valor", cell: (s) => brl(o.unitValue[s] ?? 0), right: true },
-            { h: "", cell: (s) => editable ? <Btn variant="ghost" onClick={() => { act((db) => removeOutboundSerial(db, o.id, s)); }}>Trocar / remover</Btn> : null },
+            { h: "", cell: (s) => !editable ? null : o.kits?.some((k) => k.serials.includes(s))
+              ? <Btn variant="ghost" onClick={() => setSwap({ old: s, code: "" })}>Trocar série do kit</Btn>
+              : <Btn variant="ghost" onClick={() => { act((db) => removeOutboundSerial(db, o.id, s)); }}>Trocar / remover</Btn> },
           ]} empty={<p className="text-sm text-slate-500">Nenhuma série separada.</p>} />
         </div>
         <div className="mt-4 flex gap-2">
@@ -145,6 +167,12 @@ function G03() {
           <Btn variant="secondary" onClick={() => nav(p("/estoque/saidas"))}>Salvar rascunho</Btn>
         </div>
       </Card>
+      {swap && (
+        <Modal title={`Trocar a série ${swap.old}`} onClose={() => setSwap(null)}>
+          <Field label="Série que foi pega na prateleira (mesmo produto)"><Input autoFocus className="font-mono" value={swap.code} onChange={(e) => setSwap({ ...swap, code: e.target.value })} /></Field>
+          <div className="mt-3"><Btn disabled={!swap.code.trim()} onClick={() => { const r = act((db) => swapKitSerial(db, o.id, swap.old, swap.code), { ok: "Série trocada." }); if (r.ok) setSwap(null); }}>Trocar</Btn></div>
+        </Modal>
+      )}
     </>
   );
 }
@@ -157,13 +185,14 @@ function G04() {
   const o = ctx.db.outbounds.find((x) => x.id === id && ctx.companyIds.includes(x.companyId));
   if (!o) return <NF />;
   const tt = ctx.db.taxTypes.find((t) => t.id === o.taxTypeId);
-  const total = o.serials.reduce((a, s) => a + (o.unitValue[s] ?? 0), 0);
+  const total = o.serials.reduce((a, s) => a + (o.unitValue[s] ?? 0), 0) + outboundMaterials(o).reduce((a, m) => a + m.value, 0);
   return (
     <>
       <PageHeader code="G04" title={`Revisão ${o.number}`} subtitle="O estoque só baixa com a nota autorizada (RN-015)." />
       <Card>
         <KV items={[["Tipo", KIND_LABEL[o.kind]], ["Destino", custName(ctx.db, o.customerId)], ["Tipo de tributação", tt?.name ?? "— (sem regra)"], ["CFOP", tt?.cfop || "—"], ["Valor total", brl(total)], ["Séries", o.serials.length]]} />
         <div className="mt-3"><DataTable rows={o.serials} cols={[{ h: "Série", cell: (s) => s }, { h: "Valor", cell: (s) => brl(o.unitValue[s] ?? 0), right: true }]} /></div>
+        {outboundMaterials(o).length > 0 && <p className="mt-2 text-sm">Itens de kit sem série: {outboundMaterials(o).map((m) => `${m.qty}× ${ctx.db.products.find((x) => x.id === m.productId)?.name}`).join(", ")}</p>}
         <p className="mt-2 text-xs text-slate-500">Exceção para saída sem nota (mesma empresa): ponto em aberto em B04; padrão = exige nota.</p>
         <div className="mt-4 flex gap-2">
           <Btn disabled={ctx.readOnly || o.status === "nota_autorizada" || o.status === "enviada"} onClick={() => act((db) => { const x = db.outbounds.find((y) => y.id === o.id)!; if (x.status === "rascunho") reviewOutbound(db, x.id); }, { go: p(`/fiscal/notas/emitir?saida=${o.id}`) })}>Seguir para a nota</Btn>
@@ -194,6 +223,7 @@ function G05() {
         {o.status === "aguardando_nota" && <LinkBtn variant="primary" to={p(`/fiscal/notas/emitir?saida=${o.id}`)}>Ir para a nota</LinkBtn>}</>} />
       {o.status === "aguardando_nota" && <div className="mb-3 rounded bg-amber-50 p-2 text-sm text-amber-900">Aguardando nota: o estoque ainda não baixou e o envio só pode ser registrado depois da nota autorizada.</div>}
       <Card><KV items={[["Tipo", KIND_LABEL[o.kind]], ["Cliente", custName(ctx.db, o.customerId)], ["Envio", o.shipping ? `${o.shipping.carrier} · ${o.shipping.tracking || "sem rastreio"}` : "—"], ["Criada em", dt(o.createdAt)]]} /></Card>
+      {!!o.kits?.length && <Card title="Kits vendidos" className="mt-3"><ul className="text-sm">{o.kits.map((k, i) => <li key={i}>{k.qty} × {ctx.db.products.find((x) => x.id === k.kitProductId)?.name} · {brl(k.price * k.qty)}{k.materials.map((m) => ` · ${m.qty}× ${ctx.db.products.find((x) => x.id === m.productId)?.name}`).join("")}</li>)}</ul></Card>}
       <Card title="Séries" className="mt-3"><DataTable rows={o.serials} cols={[{ h: "Série", cell: (s) => s }, { h: "Valor", cell: (s) => brl(o.unitValue[s] ?? 0), right: true }]} onRow={(s) => p(to("/estoque/equipamentos/:id", { id: findSerial(ctx.db, s)?.id ?? "" }))} /></Card>
       {ship && (
         <Modal title="Registrar envio" onClose={() => setShip(null)}>

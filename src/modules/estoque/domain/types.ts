@@ -384,6 +384,8 @@ export interface Outbound {
   serials: string[];
   unitValue: Record<string, number>;
   taxTypeId?: Id;
+  /** Kits vendidos: o que cada um separou. Componentes sem número de série ficam só aqui. */
+  kits?: { kitProductId: Id; qty: number; price: number; serials: string[]; materials: { productId: Id; qty: number; value: number }[] }[];
   status: "rascunho" | "separada" | "aguardando_nota" | "nota_autorizada" | "enviada" | "cancelada";
   invoiceId?: Id;
   shipping?: { carrier: string; tracking: string };

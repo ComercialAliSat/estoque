@@ -6,7 +6,7 @@ import {
 import { audit } from "../domain/core";
 import { SIMULATED_LABEL, createInvoiceDraft, invoiceEvent, invoiceXml, previewTaxes, transmitInvoice, suggestTaxType } from "../domain/fiscal";
 import { sendTransfer } from "../domain/logistics";
-import { cancelOutboundAfterInvoiceCancel, requestOutboundInvoice, transmitOutboundInvoice } from "../domain/sales";
+import { cancelOutboundAfterInvoiceCancel, requestOutboundInvoice, transmitOutboundInvoice, outboundMaterials } from "../domain/sales";
 import type { Db, Invoice } from "../domain/types";
 import { brl, dt, download } from "../format";
 import { p, to } from "../routes";
@@ -71,7 +71,11 @@ function K02() {
   const operation: Invoice["operation"] = outbound ? (outbound.kind === "comodato" ? "comodato" : outbound.kind === "venda" ? "venda" : outbound.kind === "devolucao_fornecedor" ? "devolucao" : "remessa") : transfer ? "transferencia" : manual.operation;
   const customerId = outbound?.customerId ?? manual.customerId;
   const items: { desc: string; serial?: string; qty: number; unit: number }[] = outbound
-    ? outbound.serials.map((s) => ({ desc: ctx.db.products.find((x) => x.id === ctx.db.serials.find((y) => y.serial === s)?.productId)?.name ?? s, serial: s, qty: 1, unit: outbound.unitValue[s] ?? 0 }))
+    ? [
+      ...outbound.serials.map((s) => ({ desc: ctx.db.products.find((x) => x.id === ctx.db.serials.find((y) => y.serial === s)?.productId)?.name ?? s, serial: s, qty: 1, unit: outbound.unitValue[s] ?? 0 })),
+      // componentes de kit sem número de série
+      ...outboundMaterials(outbound).map((m) => ({ desc: ctx.db.products.find((x) => x.id === m.productId)?.name ?? "—", serial: undefined as string | undefined, qty: m.qty, unit: m.value / m.qty })),
+    ]
     : transfer ? transfer.serials.map((s) => ({ desc: s, serial: s, qty: 1, unit: transfer.transferValue[s] ?? 0 }))
     : [{ desc: manual.desc || "Item avulso", qty: Number(manual.qty) || 1, unit: Number(manual.value) || 0 }];
   const suggested = company ? suggestTaxType(ctx.db, { companyId: company.id, operation, customerId }) : undefined;

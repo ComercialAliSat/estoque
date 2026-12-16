@@ -2,6 +2,8 @@ import {
   DomainError,
   atomic,
   audit,
+  balance,
+  reverseMovement,
   findSerial,
   idempotent,
   nextId,
@@ -146,13 +148,14 @@ export function addOutboundSerial(db: Db, outboundId: Id, code: string, unitValu
 
 export function removeOutboundSerial(db: Db, outboundId: Id, code: string) {
   const o = mustOutbound(db, outboundId);
+  if (o.kits?.some((k) => k.serials.includes(normalizeCode(code)))) throw new DomainError("kit", "Série faz parte de um kit: troque a série ou remova o kit.");
   o.serials = o.serials.filter((s) => s !== normalizeCode(code));
   delete o.unitValue[normalizeCode(code)];
 }
 
 export function reviewOutbound(db: Db, outboundId: Id) {
   const o = mustOutbound(db, outboundId);
-  if (o.serials.length === 0) throw new DomainError("vazia", "Nenhuma série separada.");
+  if (o.serials.length === 0 && outboundMaterials(o).length === 0) throw new DomainError("vazia", "Nada separado.");
   o.status = "separada";
 }
 
@@ -179,13 +182,21 @@ export function requestOutboundInvoice(db: Db, outboundId: Id, by: string) {
       outboundId: o.id,
       taxTypeId: o.taxTypeId,
       idempotencyKey: `saida:${o.id}`,
-      items: o.serials.map((s) => ({
-        productId: findSerial(db, s)!.productId,
-        serial: s,
-        qty: 1,
-        unitValue: o.unitValue[s] ?? 0,
-        cfop: db.taxTypes.find((t) => t.id === o.taxTypeId)?.cfop ?? "",
-      })),
+      items: [
+        ...o.serials.map((s) => ({
+          productId: findSerial(db, s)!.productId,
+          serial: s,
+          qty: 1,
+          unitValue: o.unitValue[s] ?? 0,
+          cfop: db.taxTypes.find((t) => t.id === o.taxTypeId)?.cfop ?? "",
+        })),
+        ...outboundMaterials(o).map((m) => ({
+          productId: m.productId,
+          qty: m.qty,
+          unitValue: m.value / m.qty,
+          cfop: db.taxTypes.find((t) => t.id === o.taxTypeId)?.cfop ?? "",
+        })),
+      ],
     },
     by,
   );
@@ -218,12 +229,37 @@ function customerLocation(db: Db, companyId: Id, customerId: Id): Id {
   return loc.id;
 }
 
+/** Componentes sem série dos kits da saída. */
+export const outboundMaterials = (o: Outbound) => (o.kits ?? []).flatMap((k) => k.materials);
+
+/** Baixa os componentes sem série, depósito por depósito. Confere tudo antes de lançar. */
+function applyMaterials(db: Db, o: Outbound, by: string) {
+  const need = new Map<Id, number>();
+  for (const m of outboundMaterials(o)) need.set(m.productId, (need.get(m.productId) ?? 0) + m.qty);
+  const plan: { productId: Id; locationId: Id; qty: number }[] = [];
+  for (const [productId, qty] of need) {
+    let left = qty;
+    for (const loc of db.locations.filter((l) => l.companyId === o.companyId && l.type === "deposito")) {
+      const take = Math.min(left, balance(db, o.companyId, productId, loc.id));
+      if (take > 0) { plan.push({ productId, locationId: loc.id, qty: take }); left -= take; }
+    }
+    if (left > 0) throw new DomainError("saldo", `Estoque insuficiente de ${db.products.find((p) => p.id === productId)?.name}: faltam ${left}.`);
+  }
+  for (const x of plan) {
+    postMovement(db, {
+      companyId: o.companyId, productId: x.productId, qty: x.qty, kind: "saida", fromLocationId: x.locationId, toLocationId: null,
+      outcome: "venda", refType: "saida", refId: o.id, idempotencyKey: `saida:${o.id}:mat:${x.productId}:${x.locationId}`, by,
+    });
+  }
+}
+
 function applyOutboundStock(db: Db, o: Outbound, by: string) {
   const inv = db.invoices.find((i) => i.id === o.invoiceId);
   if (!inv || inv.status !== "autorizada") {
     throw new DomainError("rn015", "RN-015: o estoque só baixa com nota autorizada.");
   }
   const customer = db.customers.find((c) => c.id === o.customerId);
+  applyMaterials(db, o, by);
   for (const code of o.serials) {
     const s = mustSerial(db, code);
     const fromLoc = s.locationId;
@@ -274,6 +310,9 @@ export function registerShipping(db: Db, outboundId: Id, carrier: string, tracki
 export function cancelOutboundAfterInvoiceCancel(db: Db, outboundId: Id, by: string) {
   const o = mustOutbound(db, outboundId);
   atomic(db, () => {
+    for (const mov of db.movements.filter((m) => m.idempotencyKey.startsWith(`saida:${o.id}:mat:`))) {
+      reverseMovement(db, mov.id, by, "Nota cancelada");
+    }
     for (const code of o.serials) {
       const s = mustSerial(db, code);
       const mov = db.movements.find((m) => m.idempotencyKey === `saida:${o.id}:${s.serial}`);

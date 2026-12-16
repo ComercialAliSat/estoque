@@ -8,6 +8,8 @@ import { findSerial } from "../domain/core";
 import { paybackMonths } from "../domain/costing";
 import { approveInventory, countSerial, finishCount, inventoryDiff, startInventory } from "../domain/logistics";
 import { resolveScan } from "../domain/mothercode";
+import { isKit } from "../domain/kits";
+import { productQty } from "../domain/products";
 import { stockPosition } from "../domain/stock";
 import { REMOTE } from "../data/mode";
 import type { Db, Inventory } from "../domain/types";
@@ -59,6 +61,16 @@ function H01() {
         <Select aria-label="Produto" className="max-w-72" value={productId} onChange={(e) => setProduct(e.target.value)}><option value="">Todos os produtos</option>{db.products.filter((x) => x.recordType !== "S").map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</Select>
         <Input aria-label="Buscar série" className="max-w-xs font-mono" placeholder="Buscar série" value={serial} onChange={(e) => setSerial(e.target.value)} />
       </div>
+      {(shown === "posicao" || shown === "produto") && db.products.some(isKit) && (
+        <Card title="Kits montados" className="mb-3">
+          <DataTable rows={db.products.filter((x) => isKit(x) && x.active && wanted(x.id))} cols={[
+            { h: "Kit", cell: (k) => `${k.code} · ${k.name}` },
+            { h: "Composição", cell: (k) => k.kitComponents.map((c) => `${c.qty}× ${prodName(db, c.productId)}`).join(" + ") },
+            { h: "Disponível para venda", cell: (k) => productQty(db, k.id, ctx.companyIds), right: true },
+          ]} onRow={(k) => p(to("/cadastros/produtos/:id", { id: k.id }))} empty={<p className="text-sm text-slate-500">Nenhum kit.</p>} />
+          <p className="mt-2 text-xs text-slate-500">Calculado pelo estoque dos componentes. Kits que usam o mesmo produto disputam o mesmo saldo.</p>
+        </Card>
+      )}
       <DataTable rows={rep.rows} cols={cols} onRow={rep.rows[0]?.href ? (r) => r.href! : undefined} empty={<Empty text="Nada para mostrar com esses filtros." />} />
     </>
   );

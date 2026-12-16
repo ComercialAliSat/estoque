@@ -1,5 +1,6 @@
 // Cadastro de produtos: rótulos, tabela de origem da mercadoria, saldo e listas (grupo, categoria, centro de receitas).
 import { DomainError, audit, balance, nextId } from "./core";
+import { isKit, kitAvailable } from "./kits";
 import { stockPosition } from "./stock";
 import type { Db, Id, ListItem, ListKind, Product } from "./types";
 
@@ -63,6 +64,8 @@ export const listName = (db: Db, id: Id | undefined) => db.lists.find((x) => x.i
 export function productQty(db: Db, productId: Id, companyIds: Id[]): number {
   const p = db.products.find((x) => x.id === productId);
   if (!p) return 0;
+  // kit: quantos dá para montar, mais os que já foram montados com série própria
+  if (isKit(p)) return companyIds.reduce((a, c) => a + kitAvailable(db, c, productId), 0) + db.serials.filter((s) => s.productId === productId && s.locationId && companyIds.includes(s.ownerCompanyId)).length;
   if (p.requiresSerial) return stockPosition(db, companyIds).filter((r) => r.productId === productId).reduce((a, r) => a + r.physical, 0);
   return companyIds.reduce((a, c) => a + balance(db, c, productId), 0);
 }

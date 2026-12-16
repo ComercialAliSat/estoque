@@ -71,11 +71,11 @@ function render(code: string, companyId?: string) {
 
 const NO_DATA_IN_SEED = ["G09", "H10", "J22x"];
 
-describe("115 telas renderizam (administrador, Traxor)", () => {
+describe("116 telas renderizam (administrador, Traxor)", () => {
   beforeAll(async () => { await load("u_admin", "emp_traxor"); });
-  it("o registro tem 115 telas únicas", () => {
-    expect(M.SCREENS).toHaveLength(115);
-    expect(new Set(M.SCREENS.map((s) => s.code)).size).toBe(115);
+  it("o registro tem 116 telas únicas", () => {
+    expect(M.SCREENS).toHaveLength(116);
+    expect(new Set(M.SCREENS.map((s) => s.code)).size).toBe(116);
   });
   it("cada tela está implementada", () => {
     for (const s of M.SCREENS) expect(M.groups[s.code[0]][s.code], s.code).toBeTruthy();

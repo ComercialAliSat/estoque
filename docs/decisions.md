@@ -31,3 +31,5 @@ Formato: data · dúvida · escolha · motivo.
 - Publicação: mesma conta Cloudflare do rastreamento, em projeto Pages separado.
 - Todas as telas gravam no banco (migração 0011). Cadastros e operações ficam como documentos em `est_docs`; séries, movimentos e histórico nas tabelas próprias. Cada operação é gravada numa transação única por `est_apply_changes`, só para administradores. Login novo continua sendo criado no painel do Supabase. Documentos não têm controle de edição simultânea (séries têm).
 - 2026-12-14 · Política DIFAL (C17) e tributação do ativo imobilizado (C18). · DIFAL: registro novo a cada alteração; cálculo = valor × (percentual + FCP) na venda a não contribuinte. Ativo imobilizado: CFOP da tabela nos produtos marcados. · Confirmar com o contador: fórmula, faixas de AP e PR e o sentido das duas colunas zeradas.
+
+- Kits (C19): o kit não tem estoque próprio. A disponibilidade é calculada pelos componentes e a venda baixa cada um quando a nota é autorizada. As ordens de montagem (J14 a J16) saíram do menu.

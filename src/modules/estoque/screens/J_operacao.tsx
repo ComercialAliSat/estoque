@@ -410,7 +410,7 @@ function J14() {
   const rows = ctx.db.kitOrders.filter((k) => ctx.companyIds.includes(k.companyId));
   return (
     <>
-      <PageHeader code="J14" title="Montagem de kits" actions={!ctx.readOnly && ctx.can("operacoes", "criar") ? <LinkBtn variant="primary" to={p("/operacao/kits/nova")}>Nova ordem</LinkBtn> : undefined} />
+      <PageHeader code="J14" title="Ordens de montagem" actions={!ctx.readOnly && ctx.can("operacoes", "criar") ? <LinkBtn variant="primary" to={p("/operacao/kits/nova")}>Nova ordem</LinkBtn> : undefined} />
       <DataTable rows={rows} cols={[{ h: "Kit", cell: (k) => prodName(ctx.db, k.kitProductId) }, { h: "Quantidade", cell: (k) => k.qty, right: true }, { h: "Montados", cell: (k) => k.built.length, right: true }, { h: "Situação", cell: (k) => <StatusBadge s={k.status} /> }]} onRow={(k) => p(to("/operacao/kits/:id", { id: k.id }))} empty={<Empty text="Nenhuma ordem de montagem." />} />
     </>
   );

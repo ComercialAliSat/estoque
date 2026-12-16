@@ -6,6 +6,7 @@ import {
 } from "../components/ui";
 import { audit, balance, nextId } from "../domain/core";
 import { compatibleWith, duplicateProduct, emptyProduct, LIST_KINDS, saveProductExtra, SPEC_SUGGESTIONS, listName, ORIGINS, PRODUCT_TYPES, productQty, saveListItem, setProductActive } from "../domain/products";
+import { isKit, saveKit } from "../domain/kits";
 import { parseCsv } from "../domain/sheets";
 import type { Db, ListKind, Product, ProductFiscal } from "../domain/types";
 import { brl, dt } from "../format";
@@ -107,12 +108,12 @@ function C02() {
     act((db) => {
       if (!f.code.trim() || !f.name.trim()) throw new Error("Informe código e nome.");
       if (db.products.some((x) => x.code.toLowerCase() === f.code.trim().toLowerCase() && x.id !== f.id)) throw new Error("Código já existe.");
-      if (!isService && !/^\d{8}$/.test(f.ncm)) throw new Error("NCM deve ter 8 dígitos.");
-      if (kit && f.kitComponents.length === 0) throw new Error("Kit exige ao menos um componente.");
+      if (!isService && !kit && !/^\d{8}$/.test(f.ncm)) throw new Error("NCM deve ter 8 dígitos.");
+      if (kit && f.kitComponents.length < 2) throw new Error("Kit exige dois ou mais produtos.");
       const value: Product = {
         ...f,
         klass: kit ? "kit" : f.requiresSerial && !isService ? "equipamento" : "material",
-        requiresSerial: !isService && f.requiresSerial,
+        requiresSerial: !isService && !kit && f.requiresSerial,
       };
       if (value.id) {
         const old = db.products.find((x) => x.id === value.id)!;
@@ -435,4 +436,59 @@ function C16() {
   );
 }
 
-export const productScreens: Record<string, ComponentType> = { C01, C02, C03, C04, C16 };
+// ---- C19 ----
+const blankKit = () => ({ id: "", code: "", name: "", salePrice: "", components: [{ productId: "", qty: 1 }, { productId: "", qty: 1 }] });
+
+function C19() {
+  const ctx = useCtx();
+  const act = useAct();
+  const [f, setF] = useState<ReturnType<typeof blankKit> | null>(null);
+  const kits = ctx.db.products.filter(isKit);
+  const options = ctx.db.products.filter((x) => x.klass !== "kit" && x.recordType !== "S" && x.active);
+  const canEdit = !ctx.readOnly && ctx.can("estoque", "criar");
+  const compose = (k: Product) => k.kitComponents.map((c) => `${c.qty}× ${ctx.db.products.find((x) => x.id === c.productId)?.name ?? "?"}`).join(" + ");
+  const setComp = (i: number, v: Partial<{ productId: string; qty: number }>) => setF((x) => x && { ...x, components: x.components.map((c, k) => (k === i ? { ...c, ...v } : c)) });
+  return (
+    <>
+      <PageHeader code="C19" title="Montagem de kits" subtitle="O kit junta dois ou mais produtos. Ao vender o kit, o estoque de cada produto dele é baixado." actions={canEdit && !f ? <Btn onClick={() => setF(blankKit())}>Novo kit</Btn> : undefined} />
+      {ctx.readOnly && <ReadOnlyBanner />}
+      {f && (
+        <Card title={f.id ? "Editar kit" : "Novo kit"} className="mb-3">
+          <div className="grid gap-3 sm:grid-cols-4">
+            <Field label="Código"><Input value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} /></Field>
+            <Field label="Nome do kit" className="sm:col-span-2"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+            <Field label="Preço de venda (R$)"><Input type="number" min={0} step="0.01" value={f.salePrice} onChange={(e) => setF({ ...f, salePrice: e.target.value })} /></Field>
+          </div>
+          <h3 className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">Produtos do kit</h3>
+          <div className="grid gap-2">
+            {f.components.map((c, i) => (
+              <div key={i} className="flex gap-2">
+                <Select aria-label={`Produto ${i + 1}`} value={c.productId} onChange={(e) => setComp(i, { productId: e.target.value })}>
+                  <option value="">Escolha o produto</option>
+                  {options.filter((x) => x.id === c.productId || !f.components.some((o) => o.productId === x.id)).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}
+                </Select>
+                <Input aria-label="Quantidade" type="number" min={1} step={1} className="w-24" value={c.qty} onChange={(e) => setComp(i, { qty: Number(e.target.value) })} />
+                <Btn variant="ghost" disabled={f.components.length <= 2} onClick={() => setF({ ...f, components: f.components.filter((_, k) => k !== i) })}>Remover</Btn>
+              </div>
+            ))}
+          </div>
+          <div className="mt-2"><Btn variant="secondary" onClick={() => setF({ ...f, components: [...f.components, { productId: "", qty: 1 }] })}>+ Produto</Btn></div>
+          <div className="mt-4 flex gap-2">
+            <Btn onClick={() => { const r = act((db) => saveKit(db, { id: f.id || undefined, code: f.code, name: f.name, salePrice: f.salePrice === "" ? undefined : Number(f.salePrice), components: f.components }, ctx.user.id), { ok: "Kit salvo." }); if (r.ok) setF(null); }}>Salvar kit</Btn>
+            <Btn variant="secondary" onClick={() => setF(null)}>Cancelar</Btn>
+          </div>
+        </Card>
+      )}
+      <DataTable rows={kits} cols={[
+        { h: "Código", cell: (k: Product) => k.code }, { h: "Kit", cell: (k: Product) => k.name }, { h: "Composição", cell: compose },
+        { h: "Disponível para venda", cell: (k: Product) => productQty(ctx.db, k.id, ctx.companyIds), right: true },
+        { h: "Preço", cell: (k: Product) => (k.salePrice ? brl(k.salePrice) : "—"), right: true },
+        { h: "", cell: (k: Product) => <span className="flex justify-end gap-1">
+          {canEdit && <Btn variant="ghost" onClick={() => setF({ id: k.id, code: k.code, name: k.name, salePrice: k.salePrice?.toString() ?? "", components: k.kitComponents.map((c) => ({ ...c })) })}>Editar</Btn>}
+          <LinkBtn to={p(to("/cadastros/produtos/:id", { id: k.id }))}>Ficha</LinkBtn></span> },
+      ]} empty={<Empty text="Nenhum kit montado." />} />
+    </>
+  );
+}
+
+export const productScreens: Record<string, ComponentType> = { C01, C02, C03, C04, C16, C19 };
