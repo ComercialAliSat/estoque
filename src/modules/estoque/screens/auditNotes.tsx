@@ -7,7 +7,7 @@ import {
 } from "../components/ui";
 import { ProductCombo } from "../components/productPicker";
 import { AUDIT_NOTE_LABEL, AUDIT_REASONS, entryProblem, exitProblem, itemTotals, postAuditNote } from "../domain/adjustments";
-import { findSerial, normalizeCode } from "../domain/core";
+import { findSerial, normalizeCode, serialKeyFor } from "../domain/core";
 import { parseSerialList } from "../domain/mothercode";
 import type { AuditNote, AuditNoteItem, AuditNoteReason, Db } from "../domain/types";
 import { brl, dt } from "../format";
@@ -83,7 +83,7 @@ function H09() {
     const list = mother ? mother.serials : parseSerialList(code).unique;
     const accepted = [...d.reading];
     const refused: string[] = [];
-    for (const s of list.map(normalizeCode)) {
+    for (const s of list.map((x) => (line.productId ? serialKeyFor(db, x, line.productId) : normalizeCode(x)))) {
       const known = findSerial(db, s);
       const problem = accepted.includes(s) || used.has(s) ? "já foi lida"
         : entrada ? entryProblem(db, s, company.id, line.productId)

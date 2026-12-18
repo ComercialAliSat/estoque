@@ -1,5 +1,5 @@
 import type { Db, IntegrationEvent } from "../../domain/types";
-import { findSerial } from "../../domain/core";
+import { serialMatches } from "../../domain/core";
 import { reserveSerials, releaseReservation } from "../../domain/sales";
 import { canSeeCost } from "../../domain/permissions";
 import { integrationMode, type CostAnswer, type CostQuery, type CrmPort } from "../ports";
@@ -18,9 +18,7 @@ export function createMockCrm(io: DbIO, userId: () => string): CrmPort {
       const profile = db.profiles.find((p) => p.id === userId());
       if (!canSeeCost(profile, companyId)) throw new Error("Sem permissão de custo.");
       if (q.serial) {
-        const s = findSerial(db, q.serial);
-        if (!s || s.ownerCompanyId !== companyId) return [];
-        return [{ productId: s.productId, serial: s.serial, cost: s.cost, provisional: s.costStatus === "provisorio" }];
+        return serialMatches(db, q.serial).filter((s) => s.ownerCompanyId === companyId).map((s) => ({ productId: s.productId, serial: s.serial, cost: s.cost, provisional: s.costStatus === "provisorio" }));
       }
       return db.serials
         .filter((s) => s.productId === q.productId && s.ownerCompanyId === companyId && s.commercial === "disponivel")

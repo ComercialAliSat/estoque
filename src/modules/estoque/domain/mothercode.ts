@@ -1,4 +1,4 @@
-import { DomainError, findSerial, nextId, nowIso, normalizeCode } from "./core";
+import { DomainError, findSerial, serialKeyFor, nextId, nowIso, normalizeCode } from "./core";
 import { eligibilityProblem } from "./sales";
 import type { Db, Id, MotherCode } from "./types";
 
@@ -45,7 +45,7 @@ export function generateMotherCodes(
   db: Db,
   input: { companyId: Id; productId: Id; box: string; serials: string[] },
 ): MotherCode[] {
-  const { unique } = parseSerialList(input.serials.join(" "));
+  const unique = parseSerialList(input.serials.join(" ")).unique.map((s) => serialKeyFor(db, s, input.productId));
   const pv = previewMotherCode(db, unique);
   if (pv.invalid.length) throw new DomainError("serie_invalida", `Séries inexistentes: ${pv.invalid.join(", ")}.`);
   if (unique.length === 0) throw new DomainError("vazio", "Informe as séries.");

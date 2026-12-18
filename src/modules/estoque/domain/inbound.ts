@@ -3,6 +3,7 @@ import {
   atomic,
   audit,
   findSerial,
+  serialKeyFor,
   idempotent,
   nextId,
   nowIso,
@@ -128,13 +129,14 @@ export function scanSerial(
   if (inb.status === "fechada" || inb.status === "estornada") {
     throw new DomainError("estado", "Entrada já fechada.");
   }
-  const serial = normalizeCode(rawSerial);
+  let serial = normalizeCode(rawSerial);
   if (!serial) throw new DomainError("serie_vazia", "Leitura vazia.");
   if (opts.manual && !opts.reason?.trim()) {
     throw new DomainError("motivo", "Digitar série à mão exige motivo.");
   }
   const item = inb.items.find((i) => i.id === itemId);
   if (!item) throw new DomainError("item", "Item da nota não encontrado.");
+  serial = serialKeyFor(db, serial, item.productId);
   if (inb.scans.some((s) => s.serial === serial)) {
     throw new DomainError("serie_repetida", `Série ${serial} já foi lida nesta nota.`);
   }

@@ -1,10 +1,11 @@
+import { usePickSerial } from "../components/pickSerial";
 import { useEffect, useState, type ComponentType } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   Badge, Btn, Card, ConfirmButton, DataTable, Empty, Field, Input, KV, LinkBtn, PageHeader, ReadOnlyBanner, Select, StatusBadge, Textarea,
   useAct, useToast, type Col,
 } from "../components/ui";
-import { audit, findSerial, normalizeCode } from "../domain/core";
+import { audit, findSerial } from "../domain/core";
 import { getCrm } from "../integrations/crm";
 import { depreciation, paybackMonths } from "../domain/costing";
 import { createContract, registerComodatoReturn } from "../domain/logistics";
@@ -46,6 +47,7 @@ function I01() {
 
 // ---- I02 ----
 function I02() {
+  const { pick, chooser } = usePickSerial();
   const ctx = useCtx();
   const { id } = useParams();
   const act = useAct();
@@ -64,7 +66,8 @@ function I02() {
     const cost = res.serials.reduce((a, s) => a + (findSerial(ctx.db, s)?.cost ?? 0), 0);
     return (
       <>
-        <PageHeader code="I02" title={`Reserva ${res.id}`} subtitle={<StatusBadge s={res.status} />} actions={<>
+        {chooser}
+      <PageHeader code="I02" title={`Reserva ${res.id}`} subtitle={<StatusBadge s={res.status} />} actions={<>
           <LinkBtn to={p("/os/nova")}>Criar OS</LinkBtn><LinkBtn to={p("/estoque/saidas/nova")}>Emitir nota</LinkBtn>
           {res.status === "reservada" && <ConfirmButton label="Liberar reserva" message="Liberar as séries desta reserva?" disabled={ctx.readOnly} onConfirm={() => act((db) => releaseReservation(db, res.id, ctx.user.id), { ok: "Reserva liberada.", go: p("/comercial/reservas") })} />}</>} />
         <Card><KV items={[["Cliente", custName(ctx.db, res.customerId)], ["Oportunidade (CRM)", res.crmOpportunityId], ["Chave de idempotência", res.idempotencyKey], ["Custo das séries", ctx.seeCost ? brl(cost) : "oculto"]]} />
@@ -75,15 +78,14 @@ function I02() {
   if (!ev) return <Empty text="Reserva ou oportunidade não encontrada." action={<LinkBtn to={p("/comercial/reservas")}>Voltar</LinkBtn>} />;
   const expected = items.reduce((a, i) => a + i.qty, 0);
   const cost = picked.reduce((a, s) => a + (findSerial(ctx.db, s)?.cost ?? 0), 0);
-  const add = () => {
-    const c = normalizeCode(val);
+  const add = () => pick(val, (c) => {
     const s = findSerial(ctx.db, c);
     if (!s || !company) return toast.err(`Série ${c} não encontrada.`);
     const prob = eligibilityProblem(ctx.db, s, company.id);
     if (prob) return toast.err(`Série ${c} indisponível: ${prob}.`);
     if (!picked.includes(c)) setPicked([...picked, c]);
     setVal("");
-  };
+  });
   const reserve = async () => {
     if (!company) return;
     const crm = getCrm(dbIO, () => ctx.user.id);
@@ -125,6 +127,7 @@ function I03() {
 
 // ---- I04 ----
 function I04() {
+  const { pick, chooser } = usePickSerial();
   const ctx = useCtx();
   const act = useAct();
   const toast = useToast();
@@ -133,8 +136,7 @@ function I04() {
   const [serials, setSerials] = useState<string[]>([]);
   const [val, setVal] = useState("");
   const company = ctx.company;
-  const add = () => {
-    const c = normalizeCode(val);
+  const add = () => pick(val, (c) => {
     const s = findSerial(ctx.db, c);
     if (!s || !company) return toast.err(`Série ${c} não encontrada.`);
     const prod = ctx.db.products.find((x) => x.id === s.productId);
@@ -143,10 +145,11 @@ function I04() {
     if (prob) return toast.err(`Série ${c} indisponível: ${prob}.`);
     if (!serials.includes(c)) setSerials([...serials, c]);
     setVal("");
-  };
+  });
   const customers = ctx.db.customers.filter((c) => company && c.companyIds.includes(company.id));
   return (
     <>
+      {chooser}
       <PageHeader code="I04" title="Novo comodato" subtitle="Comodato não transfere propriedade. A mensalidade (tipo M) é o valor mensal usado no payback." />
       {ctx.readOnly && <ReadOnlyBanner />}
       <Card>
@@ -221,6 +224,7 @@ function I05() {
 
 // ---- I06 ----
 function I06() {
+  const { pick, chooser } = usePickSerial();
   const ctx = useCtx();
   const { id } = useParams();
   const act = useAct();
@@ -231,14 +235,14 @@ function I06() {
   const [reason, setReason] = useState("");
   if (!c) return <Empty text="Contrato não encontrado." />;
   const pending = c.serials.filter((s) => !c.returned.includes(s));
-  const add = () => {
-    const s = normalizeCode(val);
+  const add = () => pick(val, (s) => {
     if (!pending.includes(s)) return toast.err(`Série ${s} não está pendente de retorno neste contrato.`);
     if (!read.includes(s)) setRead([...read, s]);
     setVal("");
-  };
+  }, (x) => pending.includes(x.serial));
   return (
     <>
+      {chooser}
       <PageHeader code="I06" title={`Retorno de comodato — ${c.number}`} subtitle="Nunca libera para uso sem triagem: os itens vão para a quarentena. Retorno parcial é permitido." />
       <Card>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); add(); }}><Input autoFocus className="max-w-sm font-mono" placeholder="Leia as séries devolvidas" value={val} onChange={(e) => setVal(e.target.value)} /><Btn type="submit">Ler</Btn></form>

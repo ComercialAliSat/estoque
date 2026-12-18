@@ -1,3 +1,4 @@
+import { usePickSerial } from "../components/pickSerial";
 import { useEffect, useState, type ComponentType } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -170,6 +171,7 @@ function H04() {
 
 // ---- H05 ----
 function H05() {
+  const { pick, chooser } = usePickSerial();
   const ctx = useCtx();
   const { id } = useParams();
   const act = useAct();
@@ -184,15 +186,16 @@ function H05() {
   }, []);
   if (!inv) return <Empty text="Inventário não encontrado." action={<LinkBtn to={p("/estoque/inventarios")}>Voltar</LinkBtn>} />;
   const diff = inventoryDiff(ctx.db, inv.id);
-  const read = () => {
-    const r = resolveScan(ctx.db, val, "inventario", inv.companyId, inv.counted);
+  const read = () => pick(val, (key) => {
+    const r = resolveScan(ctx.db, key, "inventario", inv.companyId, inv.counted);
     if (r.kind === "desconhecido") return toast.err(r.issues[0].message);
     act((db) => r.serials.forEach((s) => countSerial(db, inv.id, s)));
     setVal("");
-  };
+  }, (s) => s.ownerCompanyId === inv.companyId && !!s.locationId && (!inv.locationId || s.locationId === inv.locationId));
   const editable = inv.status === "contando";
   return (
     <>
+      {chooser}
       <PageHeader code="H05" title={`Contagem — ${inv.scope}`} subtitle="A leitura não ajusta o saldo." actions={<LinkBtn to={p(`/leitura?modo=inventario&voltar=${encodeURIComponent(p(to("/estoque/inventarios/:id", { id: inv.id })))}`)}>Leitor universal</LinkBtn>} />
       <Card>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); read(); }}><Input autoFocus className="max-w-md font-mono" placeholder="Leia série ou caixa" value={val} onChange={(e) => setVal(e.target.value)} disabled={!editable} aria-label="Campo de leitura" /><Btn type="submit" disabled={!editable}>Ler</Btn></form>

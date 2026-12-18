@@ -48,7 +48,43 @@ export function audit(db: Db, by: string, action: string, ref: string, companyId
 
 export function findSerial(db: Db, code: string): Serial | undefined {
   const norm = normalizeCode(code);
-  return db.serials.find((s) => s.serial === norm);
+  const exact = db.serials.find((s) => s.serial === norm);
+  if (exact || !norm.includes("~")) return exact;
+  // "SÉRIE~PRODUTO" também vale para o primeiro produto que usou o número (gravado sem sufixo).
+  const [base, productCode] = norm.split("~");
+  return db.serials.find((s) => s.serial === base && normalizeCode(db.products.find((p) => p.id === s.productId)?.code ?? "") === productCode);
+}
+
+/**
+ * O mesmo número de série pode existir em produtos diferentes. O primeiro fica gravado só com o número;
+ * os demais como "SÉRIE~CÓDIGO-DO-PRODUTO", para cada aparelho ter uma identificação própria.
+ */
+export const baseSerial = (key: string) => key.split("~")[0];
+
+/** Todos os aparelhos que respondem por um número digitado ou bipado. */
+export function serialMatches(db: Db, code: string): Serial[] {
+  const norm = normalizeCode(code);
+  if (norm.includes("~")) {
+    const s = findSerial(db, norm);
+    return s ? [s] : [];
+  }
+  return db.serials.filter((s) => baseSerial(s.serial) === norm);
+}
+
+/** Identificação do número `code` dentro do produto: a que já existe, ou uma nova sem colidir com outro produto. */
+export function serialKeyFor(db: Db, code: string, productId: string): string {
+  const base = baseSerial(normalizeCode(code));
+  const known = [
+    ...db.serials.map((s) => ({ serial: s.serial, productId: s.productId })),
+    // leituras de entradas ainda abertas também ocupam o número
+    ...db.inbounds
+      .filter((i) => i.status !== "estornada" && i.status !== "fechada")
+      .flatMap((i) => i.scans.map((sc) => ({ serial: sc.serial, productId: i.items.find((x) => x.id === sc.itemId)?.productId }))),
+  ].filter((k) => baseSerial(k.serial) === base);
+  const mine = known.find((k) => k.productId === productId);
+  if (mine) return mine.serial;
+  if (!known.some((k) => k.serial === base)) return base;
+  return `${base}~${normalizeCode(db.products.find((p) => p.id === productId)?.code ?? productId)}`;
 }
 
 export function mustSerial(db: Db, code: string): Serial {

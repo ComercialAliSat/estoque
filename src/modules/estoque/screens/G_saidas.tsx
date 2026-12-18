@@ -1,10 +1,12 @@
+import { usePickSerial } from "../components/pickSerial";
+import { eligibilityProblem } from "../domain/sales";
 import { useEffect, useState, type ComponentType } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   Badge, Btn, Card, ConfirmButton, DataTable, Empty, ExportBar, Field, Input, KV, LinkBtn, Modal, PageHeader, ReadOnlyBanner,
   Select, StatusBadge, Textarea, useAct, useToast, type Col,
 } from "../components/ui";
-import { findSerial, normalizeCode } from "../domain/core";
+import { findSerial } from "../domain/core";
 import { suggestTaxType } from "../domain/fiscal";
 import {
   createTransfer, decideLoss, editTransferValue, receiveTransfer, requestLoss, reviewTransfer, sendTransfer,
@@ -91,6 +93,7 @@ function G02() {
 
 // ---- G03 ----
 function G03() {
+  const { pick, chooser } = usePickSerial();
   const ctx = useCtx();
   const { id } = useParams();
   const act = useAct();
@@ -114,8 +117,8 @@ function G03() {
    
   }, []);
   if (!o) return <NF />;
-  const add = (raw: string) => {
-    const r = resolveScan(ctx.db, raw, "saida", o.companyId, o.serials);
+  const add = (raw: string) => pick(raw, (key) => {
+    const r = resolveScan(ctx.db, key, "saida", o.companyId, o.serials);
     if (r.kind === "desconhecido") return toast.err(r.issues[0].message);
     if (r.kind === "codigo_mae") {
       const blocking = r.issues.filter((i) => !i.serial);
@@ -123,12 +126,13 @@ function G03() {
       const bad = r.issues.filter((i) => i.serial && !i.message.includes("releitura"));
       if (bad.length) return toast.err(`Código-mãe com série não elegível (${bad[0].serial}: ${bad[0].message}). Nada foi aplicado.`);
       act((db) => { for (const s of r.serials) if (!db.outbounds.find((x) => x.id === o.id)!.serials.includes(s)) addOutboundSerial(db, o.id, s, Number(value) || 0); }, { ok: `${r.serials.length} série(s) do código-mãe.` });
-    } else act((db) => addOutboundSerial(db, o.id, raw, Number(value) || 0));
+    } else act((db) => addOutboundSerial(db, o.id, key, Number(value) || 0));
     setVal("");
-  };
+  }, (s) => !eligibilityProblem(ctx.db, s, o.companyId, o.reservationRef));
   const editable = o.status === "rascunho" || o.status === "separada";
   return (
     <>
+      {chooser}
       <PageHeader code="G03" title={`Separação ${o.number}`} subtitle="Série reservada a outra operação, em outro local, em quarentena ou de outra empresa é recusada." actions={<LinkBtn to={p(`/leitura?modo=saida&voltar=${encodeURIComponent(p(to("/estoque/saidas/:id/separar", { id: o.id })))}`)}>Leitor universal</LinkBtn>} />
       <Card>
         <form onSubmit={(e) => { e.preventDefault(); add(val); }} className="flex flex-wrap gap-2">
@@ -250,6 +254,7 @@ function G06() {
 
 // ---- G07 ----
 function G07() {
+  const { pick, chooser } = usePickSerial();
   const ctx = useCtx();
   const nav = useNavigate();
   const toast = useToast();
@@ -258,8 +263,7 @@ function G07() {
   const [customerId, setCustomer] = useState(prev.customerId ?? "");
   const [serials, setSerials] = useState<string[]>(prev.serials ?? []);
   const [val, setVal] = useState("");
-  const add = () => {
-    const c = normalizeCode(val);
+  const add = () => pick(val, (c) => {
     if (!c) return;
     if (!findSerial(ctx.db, c)) return toast.err(`Série ${c} não encontrada.`);
     if (serials.includes(c)) return toast.err("Série já lida.");
@@ -268,10 +272,11 @@ function G07() {
       if (!left) return toast.err(`Série ${c} não saiu para este cliente.`);
     }
     setSerials([...serials, c]); setVal("");
-  };
+  }, origin === "fornecedor" ? undefined : (s) => ctx.db.outbounds.some((o) => o.customerId === customerId && o.serials.includes(s.serial)));
   const customers = ctx.db.customers.filter((c) => ctx.company && c.companyIds.includes(ctx.company.id));
   return (
     <>
+      {chooser}
       <PageHeader code="G07" title="Nova devolução" subtitle="A série precisa ter saído para aquele cliente. Devolução ao fornecedor exige nota (K02)." />
       <Card>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -351,6 +356,7 @@ function G10() {
 
 // ---- G11 ----
 function G11() {
+  const { pick, chooser } = usePickSerial();
   const ctx = useCtx();
   const act = useAct();
   const toast = useToast();
@@ -363,15 +369,16 @@ function G11() {
   }, []);
   const mine = ctx.db.locations.filter((l) => ctx.company && l.companyId === ctx.company.id && l.active);
   const dests = f.kind === "entre_empresas" ? ctx.db.locations.filter((l) => l.companyId === f.toCompany && l.active) : f.kind === "tecnico_terceiro" ? mine.filter((l) => l.type === "tecnico") : mine;
-  const add = () => {
-    const r = resolveScan(ctx.db, val, "transferencia", ctx.company?.id ?? "", serials);
+  const add = () => pick(val, (key) => {
+    const r = resolveScan(ctx.db, key, "transferencia", ctx.company?.id ?? "", serials);
     if (r.kind === "desconhecido") return toast.err(r.issues[0].message);
     const bad = r.issues.filter((i) => !i.message.includes("releitura"));
     if (bad.length) return toast.err(bad[0].message);
     setSerials([...new Set([...serials, ...r.serials])]); setVal("");
-  };
+  }, (s) => !!ctx.company && !eligibilityProblem(ctx.db, s, ctx.company.id));
   return (
     <>
+      {chooser}
       <PageHeader code="G11" title="Nova transferência" subtitle="Entre empresas é operação fiscal própria. Suporte N2 registra o envio ao técnico N3. Item reservado é bloqueado." actions={<LinkBtn to={p(`/leitura?modo=transferencia&voltar=${encodeURIComponent(p("/estoque/transferencias/nova"))}`)}>Leitor universal</LinkBtn>} />
       {ctx.readOnly && <ReadOnlyBanner />}
       <Card>
@@ -420,6 +427,7 @@ function G12() {
 }
 // ---- G13 ----
 function G13() {
+  const { pick, chooser } = usePickSerial();
   const ctx = useCtx();
   const { id } = useParams();
   const act = useAct();
@@ -439,7 +447,8 @@ function G13() {
     if (!t) return <Empty text="Transferência não encontrada." />;
     return (
       <>
-        <PageHeader code="G13" title="Detalhe da transferência" subtitle={<StatusBadge s={t.status} />} actions={<LinkBtn to={p("/estoque/transferencias")}>Voltar</LinkBtn>} />
+        {chooser}
+      <PageHeader code="G13" title="Detalhe da transferência" subtitle={<StatusBadge s={t.status} />} actions={<LinkBtn to={p("/estoque/transferencias")}>Voltar</LinkBtn>} />
         <Card><KV items={[["Origem", lname(t.fromLocationId)], ["Destino", lname(t.toLocationId)], ["Enviada em", dt(t.sentAt)], ["Recebida em", dt(t.receivedAt)], ["Nota", t.invoiceId ? "Sim" : "—"]]} /></Card>
         <Card title="Séries" className="mt-3"><DataTable rows={t.serials} cols={[{ h: "Série", cell: (s) => s }, { h: "Situação", cell: (s) => <StatusBadge s={findSerial(ctx.db, s)?.commercial ?? ""} /> }]} /></Card>
         {t.invoiceId && <div className="mt-3"><LinkBtn to={p(to("/fiscal/notas/:id", { id: t.invoiceId }))}>Ver nota</LinkBtn></div>}
@@ -457,7 +466,7 @@ function G13() {
       ]} empty={<Empty text="Nada em trânsito." />} />
       {recv && (() => {
         const t = ctx.db.transfers.find((x) => x.id === recv.id)!;
-        const add = () => { const c = normalizeCode(val); if (!t.serials.includes(c)) return toast.err(`Série ${c} não faz parte desta transferência.`); setRecv({ ...recv, read: [...new Set([...recv.read, c])] }); setVal(""); };
+        const add = () => pick(val, (c) => { if (!t.serials.includes(c)) return toast.err(`Série ${c} não faz parte desta transferência.`); setRecv({ ...recv, read: [...new Set([...recv.read, c])] }); setVal(""); }, (s) => t.serials.includes(s.serial));
         const missing = t.serials.filter((s) => !recv.read.includes(s));
         return (
           <Modal title="Receber transferência" onClose={() => setRecv(null)}>
@@ -474,6 +483,7 @@ function G13() {
 
 // ---- G14 ----
 function G14() {
+  const { pickAll, chooser } = usePickSerial();
   const ctx = useCtx();
   const act = useAct();
   const pre = (useLocation().state ?? {}) as { serials?: string[]; reason?: string };
@@ -481,6 +491,7 @@ function G14() {
   const rows = ctx.db.losses.filter((l) => ctx.companyIds.includes(l.companyId));
   return (
     <>
+      {chooser}
       <PageHeader code="G14" title="Perdas e baixas" subtitle="Não existe saída sem desfecho (RN-011). O ativo não é apagado, muda de situação. Aprovação por administrador." />
       {!ctx.readOnly && ctx.can("estoque", "criar") && (
         <Card title="Solicitar baixa">
@@ -489,7 +500,7 @@ function G14() {
             <Field label="Motivo"><Input value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>
             <Field label="Evidência (descrição ou link)"><Input value={f.evidence} onChange={(e) => setF({ ...f, evidence: e.target.value })} /></Field>
           </div>
-          <div className="mt-3"><Btn onClick={() => act((db) => requestLoss(db, { companyId: ctx.company!.id, serials: f.serials.split(/[\s,;]+/).filter(Boolean), reason: f.reason, evidence: f.evidence }, ctx.user.id), { ok: "Aguardando aprovação.", then: () => setF({ serials: "", reason: "", evidence: "" }) })}>Solicitar baixa</Btn></div>
+          <div className="mt-3"><Btn onClick={() => pickAll(f.serials.split(/[\s,;]+/).filter(Boolean), (serials) => act((db) => requestLoss(db, { companyId: ctx.company!.id, serials, reason: f.reason, evidence: f.evidence }, ctx.user.id), { ok: "Aguardando aprovação.", then: () => setF({ serials: "", reason: "", evidence: "" }) }))}>Solicitar baixa</Btn></div>
         </Card>
       )}
       <Card title="Solicitações" className="mt-3">

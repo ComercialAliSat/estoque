@@ -1,3 +1,4 @@
+import { usePickSerial } from "../components/pickSerial";
 import { shrinkImage } from "../lib/image";
 import { useState, type ComponentType } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -5,7 +6,7 @@ import {
   Badge, Btn, Card, ConfirmButton, DataTable, Empty, Field, Input, KV, LinkBtn, NoPermission, PageHeader, ReadOnlyBanner, ReasonButton,
   Select, StatusBadge, Textarea, useAct, useToast,
 } from "../components/ui";
-import { atomic, audit, balance, findSerial, normalizeCode, updateSerial } from "../domain/core";
+import { atomic, audit, balance, findSerial, updateSerial } from "../domain/core";
 import { addAssignedCost, serviceMargin } from "../domain/costing";
 import {
   addChips, buildKitUnit, createLink, createWorkOrder, finalizeWorkOrder, openAssist, sendMaterialsToWO, setWOCosts, startKitOrder,
@@ -46,6 +47,7 @@ function J01() {
 
 // ---- J02 ----
 function J02() {
+  const { pickAll, chooser } = usePickSerial();
   const ctx = useCtx();
   const act = useAct();
   const nav = useNavigate();
@@ -55,6 +57,7 @@ function J02() {
   const needsSerial = svc?.kind === "retirada" || svc?.kind === "troca";
   return (
     <>
+      {chooser}
       <PageHeader code="J02" title="Nova OS" subtitle="Série obrigatória em retirada e troca. Garantia é tratada em Assistência (J08)." />
       {ctx.readOnly && <ReadOnlyBanner />}
       <Card>
@@ -71,13 +74,12 @@ function J02() {
         </div>
         <p className="mt-2 text-xs text-slate-500">Vínculo com demanda do Argos é opcional e fica desligado (integração simulada).</p>
         <div className="mt-4 flex gap-2">
-          <Btn disabled={ctx.readOnly || !company || !ctx.can("operacoes", "criar")} onClick={() => act((db) => {
+          <Btn disabled={ctx.readOnly || !company || !ctx.can("operacoes", "criar")} onClick={() => pickAll(f.serialsIn.split(/[\s,;]+/).filter(Boolean), (serialsIn) => act((db) => {
             if (!f.customerId) throw new Error("Escolha o cliente.");
             if (!f.technician.trim()) throw new Error("Informe o técnico.");
-            const serialsIn = f.serialsIn.split(/[\s,;]+/).filter(Boolean);
             serialsIn.forEach((s) => { if (!findSerial(db, s)) throw new Error(`Série ${s} não encontrada.`); });
             return createWorkOrder(db, { companyId: company!.id, serviceId: f.serviceId, customerId: f.customerId, contractId: f.contractId || undefined, plate: f.plate, technician: f.technician, technicianKind: f.technicianKind, charged: Number(f.charged) || 0, origin: f.contractId ? "comodato" : "manual", serialsIn }, ctx.user.id);
-          }, { ok: "OS criada.", go: (o) => p(to("/os/:id", { id: o.id })) })}>Salvar</Btn>
+          }, { ok: "OS criada.", go: (o) => p(to("/os/:id", { id: o.id })) }))}>Salvar</Btn>
           <Btn variant="secondary" onClick={() => nav(p("/os"))}>Cancelar</Btn>
         </div>
       </Card>
@@ -108,15 +110,17 @@ function J03() {
 
 // ---- J04 ----
 function J04() {
+  const { pick, chooser } = usePickSerial();
   const { ctx, wo } = useWO();
   const act = useAct();
   const [val, setVal] = useState("");
   if (!wo) return <NF />;
   return (
     <>
+      {chooser}
       <PageHeader code="J04" title={`Materiais da OS ${wo.number}`} subtitle="Reservar não muda a propriedade." actions={<LinkBtn to={p(to("/os/:id", { id: wo.id }))}>Voltar</LinkBtn>} />
       <Card>
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); act((db) => sendMaterialsToWO(db, wo.id, val), { ok: "Série reservada à OS.", then: () => setVal("") }); }}><Input autoFocus className="max-w-sm font-mono" placeholder="Leia a série a reservar" value={val} onChange={(e) => setVal(e.target.value)} /><Btn type="submit" disabled={ctx.readOnly}>Reservar séries</Btn></form>
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); pick(val, (key) => act((db) => sendMaterialsToWO(db, wo.id, key), { ok: "Série reservada à OS.", then: () => setVal("") })); }}><Input autoFocus className="max-w-sm font-mono" placeholder="Leia a série a reservar" value={val} onChange={(e) => setVal(e.target.value)} /><Btn type="submit" disabled={ctx.readOnly}>Reservar séries</Btn></form>
         <div className="mt-3"><DataTable rows={wo.serialsOut} cols={[{ h: "Série", cell: (s) => s }, { h: "Produto", cell: (s) => prodName(ctx.db, findSerial(ctx.db, s)?.productId ?? "") }, { h: "Local", cell: (s) => ctx.db.locations.find((l) => l.id === findSerial(ctx.db, s)?.locationId)?.name ?? "—" }]} empty={<p className="text-sm text-slate-500">Nenhum material reservado.</p>} /></div>
         <div className="mt-4 flex gap-2"><LinkBtn to={p("/estoque/transferencias/nova")}>Enviar ao técnico</LinkBtn><LinkBtn to={p("/estoque/saidas/nova")}>Emitir nota</LinkBtn></div>
       </Card>
@@ -126,6 +130,7 @@ function J04() {
 
 // ---- J05 ----
 function J05() {
+  const { pickAll, chooser } = usePickSerial();
   const { ctx, wo } = useWO();
   const act = useAct();
   const [f, setF] = useState({ installed: "", removed: "", plate: wo?.plate ?? "", photos: "", chip: "", platform: "", supply: "", supplyQty: "1" });
@@ -133,6 +138,7 @@ function J05() {
   const stockProducts = ctx.db.products.filter((x) => !x.requiresSerial);
   return (
     <>
+      {chooser}
       <PageHeader code="J05" title={`Execução da OS ${wo.number}`} subtitle="O Suporte N2 registra em nome do técnico, com evidência. A série instalada precisa estar com o técnico ou no cliente." actions={<LinkBtn to={p(to("/os/:id", { id: wo.id }))}>Voltar</LinkBtn>} />
       <Card>
         <div className="grid gap-3 sm:grid-cols-3">
@@ -147,23 +153,23 @@ function J05() {
         </div>
         {f.photos && <p className="mt-2 text-xs text-slate-500">Fotos anexadas (nomes): {f.photos}. O envio dos arquivos usa o armazenamento do Supabase.</p>}
         <div className="mt-4 flex gap-2">
-          <Btn disabled={ctx.readOnly} onClick={() => act((db) => {
+          <Btn disabled={ctx.readOnly} onClick={() => pickAll([f.installed, f.removed], ([installed, removed]) => act((db) => {
             const w = db.workOrders.find((x) => x.id === wo.id)!;
-            if (f.installed) {
-              const s = findSerial(db, f.installed);
-              if (!s) throw new Error(`Série ${f.installed} não encontrada.`);
+            if (installed) {
+              const s = findSerial(db, installed);
+              if (!s) throw new Error(`Série ${installed} não encontrada.`);
               const withTech = s.custody.includes("João") || db.locations.find((l) => l.id === s.locationId)?.type === "tecnico";
               const reservedHere = w.serialsOut.includes(s.serial);
               if (!withTech && !reservedHere && s.commercial !== "comodato" && s.commercial !== "vendido") throw new Error("A série instalada precisa estar reservada à OS, com o técnico ou no cliente.");
               if (!w.serialsOut.includes(s.serial)) w.serialsOut.push(s.serial);
             }
-            if (f.removed) { const r = findSerial(db, f.removed); if (!r) throw new Error(`Série ${f.removed} não encontrada.`); if (!w.serialsIn.includes(r.serial)) w.serialsIn.push(r.serial); }
+            if (removed) { const r = findSerial(db, removed); if (!r) throw new Error(`Série ${removed} não encontrada.`); if (!w.serialsIn.includes(r.serial)) w.serialsIn.push(r.serial); }
             if (f.plate) w.plate = f.plate;
             if (f.supply) w.supplies.push({ productId: f.supply, description: prodName(db, f.supply), qty: Number(f.supplyQty) || 1, unitCost: 0, fromStock: true });
-            if (f.installed && (f.chip || f.platform)) createLink(db, w.companyId, { serial: f.installed, iccid: f.chip || undefined, platform: f.platform || undefined, plate: w.plate, customerId: w.customerId }, ctx.user.id);
+            if (installed && (f.chip || f.platform)) createLink(db, w.companyId, { serial: installed, iccid: f.chip || undefined, platform: f.platform || undefined, plate: w.plate, customerId: w.customerId }, ctx.user.id);
             w.status = "em_execucao";
             audit(db, ctx.user.id, "os.execucao", w.id, w.companyId, f.photos);
-          }, { ok: "Execução registrada.", go: p(to("/os/:id", { id: wo.id })) })}>Salvar</Btn>
+          }, { ok: "Execução registrada.", go: p(to("/os/:id", { id: wo.id })) }))}>Salvar</Btn>
           <LinkBtn variant="primary" to={p(to("/os/:id/encerrar", { id: wo.id }))}>Finalizar OS</LinkBtn>
         </div>
       </Card>
@@ -255,6 +261,7 @@ function J08() {
 
 // ---- J09 ----
 function J09() {
+  const { pick, chooser } = usePickSerial();
   const ctx = useCtx();
   const act = useAct();
   const nav = useNavigate();
@@ -263,6 +270,7 @@ function J09() {
   const [photos, setPhotos] = useState<string[]>([]);
   return (
     <>
+      {chooser}
       <PageHeader code="J09" title="Abrir chamado" subtitle="Série obrigatória. Garantia de 12 meses (câmeras) contada da venda, do comodato ou da instalação." />
       <Card>
         <div className="grid gap-3 sm:grid-cols-3">
@@ -271,7 +279,7 @@ function J09() {
           <Field label="Evidências (descrição)"><Input value={f.evidence} onChange={(e) => setF({ ...f, evidence: e.target.value })} /></Field>
         </div>
         <div className="mt-3"><h3 className="mb-1 text-sm font-medium text-slate-700">Fotos</h3><Photos photos={photos} onChange={setPhotos} /></div>
-        <div className="mt-4 flex gap-2"><Btn disabled={ctx.readOnly || !ctx.company} onClick={() => act((db) => openAssist(db, { companyId: ctx.company!.id, serial: f.serial, defect: f.defect, evidence: f.evidence, photos }, ctx.user.id), { ok: "Chamado aberto; item em quarentena.", go: (a) => p(to("/assistencia/:id", { id: a.id })) })}>Salvar</Btn><Btn variant="secondary" onClick={() => nav(p("/assistencia"))}>Cancelar</Btn></div>
+        <div className="mt-4 flex gap-2"><Btn disabled={ctx.readOnly || !ctx.company} onClick={() => pick(f.serial, (serial) => act((db) => openAssist(db, { companyId: ctx.company!.id, serial, defect: f.defect, evidence: f.evidence, photos }, ctx.user.id), { ok: "Chamado aberto; item em quarentena.", go: (a) => p(to("/assistencia/:id", { id: a.id })) }))}>Salvar</Btn><Btn variant="secondary" onClick={() => nav(p("/assistencia"))}>Cancelar</Btn></div>
       </Card>
     </>
   );
@@ -332,6 +340,7 @@ function J11() {
 
 // ---- J12 ----
 function J12() {
+  const { pick, chooser } = usePickSerial();
   const ctx = useCtx();
   const { id } = useParams();
   const act = useAct();
@@ -342,12 +351,13 @@ function J12() {
   const oldLinks = ctx.db.links.filter((l) => l.serial === a.serial && l.to === null);
   return (
     <>
+      {chooser}
       <PageHeader code="J12" title={`Substituição — ${a.serial}`} subtitle="Fecha os vínculos antigos com data e abre os novos. Reaproveitar item exige voltar ao estoque, mesmo que como perda." />
       <Card>
         <KV items={[["Série antiga", a.serial], ["Situação comercial", old?.commercial], ["Vínculos a fechar", oldLinks.map((l) => `${l.iccid ?? "—"} / ${l.platform ?? "—"} / ${l.plate ?? "—"}`).join("; ") || "nenhum"]]} />
         <form className="mt-3 flex gap-2" onSubmit={(e) => e.preventDefault()}><Field label="Ler série nova"><Input className="font-mono" value={val} onChange={(e) => setVal(e.target.value)} /></Field></form>
-        <div className="mt-4 flex gap-2"><Btn disabled={ctx.readOnly || !val.trim() || !old} onClick={() => act((db) => {
-          const nw = findSerial(db, val);
+        <div className="mt-4 flex gap-2"><Btn disabled={ctx.readOnly || !val.trim() || !old} onClick={() => pick(val, (key) => act((db) => {
+          const nw = findSerial(db, key);
           if (!nw) throw new Error(`Série ${val} não encontrada.`);
           const prob = eligibilityProblem(db, nw, a.companyId);
           if (prob) throw new Error(`Série nova indisponível: ${prob}.`);
@@ -360,7 +370,7 @@ function J12() {
           if (o.locationId && db.locations.find((x) => x.id === o.locationId)?.type !== "quarentena") updateSerial(db, o, { locationId: q }, ctx.user.id, a.id);
           updateSerial(db, o, { commercial: "disponivel", technical: "defeito", custody: "Quarentena" }, ctx.user.id, a.id);
           db.assists.find((x) => x.id === a.id)!.status = "substituicao";
-        }, { ok: "Substituição registrada.", go: p(to("/assistencia/:id/encerrar", { id: a.id })) })}>Ler série nova e confirmar</Btn><LinkBtn to={p(to("/assistencia/:id", { id: a.id }))}>Voltar</LinkBtn></div>
+        }, { ok: "Substituição registrada.", go: p(to("/assistencia/:id/encerrar", { id: a.id })) }))}>Ler série nova e confirmar</Btn><LinkBtn to={p(to("/assistencia/:id", { id: a.id }))}>Voltar</LinkBtn></div>
       </Card>
     </>
   );
@@ -435,6 +445,7 @@ function J15() {
   );
 }
 function J16() {
+  const { pick, chooser } = usePickSerial();
   const ctx = useCtx();
   const { id } = useParams();
   const act = useAct();
@@ -446,16 +457,17 @@ function J16() {
   if (!o) return <NF back="/operacao/kits" />;
   const kit = ctx.db.products.find((x) => x.id === o.kitProductId)!;
   const need = kit.kitComponents.reduce((a, c) => a + c.qty, 0);
-  const add = () => {
-    const s = findSerial(ctx.db, val);
-    if (!s) return toast.err(`Série ${normalizeCode(val)} não encontrada.`);
+  const add = () => pick(val, (key) => {
+    const s = findSerial(ctx.db, key);
+    if (!s) return toast.err(`Série ${key} não encontrada.`);
     const prob = eligibilityProblem(ctx.db, s, o.companyId);
     if (prob) return toast.err(`Componente indisponível: ${prob}.`);
     if (!comps.includes(s.serial)) setComps([...comps, s.serial]);
     setVal("");
-  };
+  }, (s) => !eligibilityProblem(ctx.db, s, o.companyId));
   return (
     <>
+      {chooser}
       <PageHeader code="J16" title={`Montagem — ${kit.name}`} subtitle={`${o.built.length} de ${o.qty} unidades. Consome os componentes e cria o item do kit com custo somado.`} actions={<LinkBtn to={p("/operacao/kits")}>Concluir ordem</LinkBtn>} />
       <Card title="Unidade atual">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -547,6 +559,7 @@ function J20() {
   );
 }
 function J21() {
+  const { pick, chooser } = usePickSerial();
   const ctx = useCtx();
   const act = useAct();
   const nav = useNavigate();
@@ -554,6 +567,7 @@ function J21() {
   const [review, setReview] = useState(false);
   return (
     <>
+      {chooser}
       <PageHeader code="J21" title="Novo vínculo ou troca" subtitle="Encerra o vínculo anterior com data. ID externo em conflito é bloqueado. Segredos das plataformas ficam no servidor." />
       <Card>
         <div className="grid gap-3 sm:grid-cols-3">
@@ -566,7 +580,7 @@ function J21() {
         </div>
         {review && <p className="mt-3 rounded bg-slate-50 p-2 text-sm">Revisar: {f.serial} ⇄ {f.iccid || "sem chip"} / {f.platform || "sem plataforma"} / {f.plate || "sem placa"}. O vínculo anterior deste equipamento será encerrado hoje.</p>}
         <div className="mt-4 flex gap-2">
-          {!review ? <Btn onClick={() => setReview(true)} disabled={!f.serial.trim()}>Revisar</Btn> : <Btn disabled={ctx.readOnly} onClick={() => act((db) => createLink(db, ctx.company!.id, { serial: f.serial, iccid: f.iccid || undefined, platform: f.platform || undefined, externalId: f.externalId || undefined, plate: f.plate || undefined, customerId: f.customerId || undefined }, ctx.user.id), { ok: "Vínculo registrado.", go: p("/operacao/plataformas") })}>Confirmar</Btn>}
+          {!review ? <Btn onClick={() => setReview(true)} disabled={!f.serial.trim()}>Revisar</Btn> : <Btn disabled={ctx.readOnly} onClick={() => pick(f.serial, (serial) => act((db) => createLink(db, ctx.company!.id, { serial, iccid: f.iccid || undefined, platform: f.platform || undefined, externalId: f.externalId || undefined, plate: f.plate || undefined, customerId: f.customerId || undefined }, ctx.user.id), { ok: "Vínculo registrado.", go: p("/operacao/plataformas") }))}>Confirmar</Btn>}
           <Btn variant="secondary" onClick={() => nav(p("/operacao/plataformas"))}>Cancelar</Btn>
         </div>
       </Card>

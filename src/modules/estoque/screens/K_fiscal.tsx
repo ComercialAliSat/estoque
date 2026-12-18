@@ -4,7 +4,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Badge, Btn, Card, ConfirmButton, DataTable, Empty, Field, Input, KV, LinkBtn, PageHeader, Select, SIMULATED_BANNER, StatusBadge, Textarea, useAct, useToast,
 } from "../components/ui";
-import { audit } from "../domain/core";
+import { audit, baseSerial } from "../domain/core";
 import { SIMULATED_LABEL, createInvoiceDraft, invoiceEvent, invoiceXml, previewTaxes, transmitInvoice, suggestTaxType } from "../domain/fiscal";
 import { sendTransfer } from "../domain/logistics";
 import { cancelOutboundAfterInvoiceCancel, requestOutboundInvoice, transmitOutboundInvoice, outboundMaterials } from "../domain/sales";
@@ -152,7 +152,7 @@ function K02() {
             <Field label="Valor unit."><Input type="number" min={0} step="0.01" value={manual.value} onChange={(e) => setManual({ ...manual, value: e.target.value })} /></Field>
           </div>
         )}
-        <div className="mt-3"><DataTable rows={items} cols={[{ h: "Item", cell: (i) => i.desc }, { h: "Série", cell: (i) => i.serial ?? "—" }, { h: "Qtd", cell: (i) => i.qty, right: true }, { h: "Valor", cell: (i) => brl(i.unit), right: true },
+        <div className="mt-3"><DataTable rows={items} cols={[{ h: "Item", cell: (i) => i.desc }, { h: "Série", cell: (i) => (i.serial ? baseSerial(i.serial) : "—") }, { h: "Qtd", cell: (i) => i.qty, right: true }, { h: "Valor", cell: (i) => brl(i.unit), right: true },
           { h: "CFOP", cell: (i) => taxOf(i)?.cfop ?? (cfopOf() || "—") },
           ...(ruled ? [
             { h: "CST", cell: (i: (typeof items)[number]) => taxOf(i)?.cst ?? "—" },
@@ -204,7 +204,7 @@ function K03() {
         {ob ? <LinkBtn to={p(to("/estoque/saidas/:id", { id: ob.id }))}>Voltar</LinkBtn> : <LinkBtn to={p("/fiscal/notas")}>Voltar</LinkBtn>}</>} />
       <div className="mb-3 rounded-md border-2 border-amber-400 bg-amber-50 px-3 py-2 text-center text-sm font-bold text-amber-900">{SIMULATED_LABEL.toUpperCase()}</div>
       <Card><KV items={[["Empresa", ctx.db.companies.find((c) => c.id === inv.companyId)?.name], ["Operação", inv.operation], ["Cliente", cust(ctx.db, inv.customerId)], ["Chave (fictícia)", <span key="k" className="break-all font-mono text-xs">{inv.key ?? "—"}</span>], ["Protocolo", protocol(inv)], ["Total", brl(inv.total)], ["Impostos", brl(inv.taxTotal)], ...(margin !== null && inv.status === "autorizada" ? ([["Margem dos itens vendidos", brl(margin)]] as [string, string][]) : [])]} /></Card>
-      <Card title="Itens" className="mt-3"><DataTable rows={inv.items} cols={[{ h: "Série", cell: (i) => i.serial ?? "—" }, { h: "Qtd", cell: (i) => i.qty, right: true }, { h: "Valor", cell: (i) => brl(i.unitValue), right: true }, { h: "CFOP", cell: (i) => i.cfop || "—" }, { h: "CST", cell: (i) => i.cst ?? "—" }, { h: "BC ICMS", cell: (i) => (i.icmsBase === undefined ? "—" : brl(i.icmsBase)), right: true }, { h: "ICMS", cell: (i) => (i.icms === undefined ? "—" : brl(i.icms)), right: true }, { h: "cBenef", cell: (i) => i.cbenef || "—" }, ...(ctx.seeCost ? [{ h: "Custo", cell: (i: Invoice["items"][number]) => brl(ctx.db.serials.find((s) => s.serial === i.serial)?.cost), right: true }] : [])]} /></Card>
+      <Card title="Itens" className="mt-3"><DataTable rows={inv.items} cols={[{ h: "Série", cell: (i) => (i.serial ? baseSerial(i.serial) : "—") }, { h: "Qtd", cell: (i) => i.qty, right: true }, { h: "Valor", cell: (i) => brl(i.unitValue), right: true }, { h: "CFOP", cell: (i) => i.cfop || "—" }, { h: "CST", cell: (i) => i.cst ?? "—" }, { h: "BC ICMS", cell: (i) => (i.icmsBase === undefined ? "—" : brl(i.icmsBase)), right: true }, { h: "ICMS", cell: (i) => (i.icms === undefined ? "—" : brl(i.icms)), right: true }, { h: "cBenef", cell: (i) => i.cbenef || "—" }, ...(ctx.seeCost ? [{ h: "Custo", cell: (i: Invoice["items"][number]) => brl(ctx.db.serials.find((s) => s.serial === i.serial)?.cost), right: true }] : [])]} /></Card>
       <Card title="Eventos" className="mt-3"><DataTable rows={inv.events} cols={[{ h: "Quando", cell: (e) => dt(e.at) }, { h: "Evento", cell: (e) => e.type }, { h: "Detalhe", cell: (e) => e.reason }, { h: "Por", cell: (e) => ctx.db.profiles.find((x) => x.id === e.by)?.name }]} /></Card>
       <Card title="XML (exemplo, simulado)" className="mt-3"><pre className="max-h-48 overflow-auto rounded bg-slate-900 p-3 text-xs text-slate-100">{xml}</pre></Card>
     </>

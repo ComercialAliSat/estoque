@@ -1,8 +1,9 @@
+import { usePickSerial } from "../components/pickSerial";
 import { useRef, useState, useEffect, type ComponentType } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Barcode } from "../components/Barcode";
 import { Btn, Card, ConfirmButton, DataTable, Empty, Field, Input, KV, LinkBtn, PageHeader, ReadOnlyBanner, Select, StatusBadge, Textarea, useAct, useToast } from "../components/ui";
-import { findSerial, normalizeCode } from "../domain/core";
+import { findSerial, serialKeyFor } from "../domain/core";
 import { cancelMotherCode, generateMotherCodes, MAX_PER_VOLUME, parseSerialList, previewMotherCode, resolveScan, type ScanMode, type ScanResult } from "../domain/mothercode";
 import { setPending } from "../leitura";
 import { dt } from "../format";
@@ -51,7 +52,7 @@ function F02() {
     if (!productId) return toast.err("Escolha o produto.");
     if (!box.trim()) return toast.err("Informe a caixa ou lote.");
     if (unique.length === 0) return toast.err("Informe as séries.");
-    const invalid = previewMotherCode(ctx.db, unique).invalid;
+    const invalid = previewMotherCode(ctx.db, unique.map((s) => serialKeyFor(ctx.db, s, productId))).invalid;
     if (invalid.length) return toast.err(`Séries inexistentes: ${invalid.slice(0, 5).join(", ")}`);
     act((db) => generateMotherCodes(db, { companyId: ctx.company!.id, productId, box, serials: unique }), { ok: "Código-mãe gerado.", go: (r) => labelUrl(r.map((x) => x.id)) });
   };
@@ -86,7 +87,7 @@ function F03() {
   const [size, setSize] = useState("60x40");
   if (!st.text || !ctx.company) return <Empty text="Nenhuma lista para revisar." action={<LinkBtn to={p("/codigos-mae/novo")}>Gerar código-mãe</LinkBtn>} />;
   const { unique } = parseSerialList(st.text);
-  const pv = previewMotherCode(ctx.db, unique);
+  const pv = previewMotherCode(ctx.db, unique.map((s) => serialKeyFor(ctx.db, s, st.productId ?? "")));
   const blocking = pv.invalid.length > 0;
   return (
     <>
@@ -132,6 +133,7 @@ function F04() {
 
 // ---- F05 ----
 function F05() {
+  const { pick, chooser } = usePickSerial();
   const ctx = useCtx();
   const nav = useNavigate();
   const [mode, setMode] = useState<ScanMode>("consulta");
@@ -146,12 +148,12 @@ function F05() {
     setReturnTo(sp.get("voltar") ?? "");
   }, [sp]);
   useEffect(() => { ref.current?.focus(); });
-  const read = () => {
+  const read = () => pick(val, (key) => {
     if (!ctx.company) return;
-    const r = resolveScan(ctx.db, val, mode, ctx.company.id, res?.serials ?? []);
-    setRes({ ...r, code: normalizeCode(val) });
+    const r = resolveScan(ctx.db, key, mode, ctx.company.id, res?.serials ?? []);
+    setRes({ ...r, code: key });
     setVal("");
-  };
+  });
   const confirm = () => {
     if (!res) return;
     if (mode === "consulta") {
@@ -166,6 +168,7 @@ function F05() {
   const serialIssues = res?.issues.filter((i) => i.serial) ?? [];
   return (
     <>
+      {chooser}
       <PageHeader code="F05" title="Leitor universal" subtitle="Nunca confirma movimento só pela leitura. Confere versão, integridade, empresa e elegibilidade." />
       <Card>
         <div className="mb-3 flex flex-wrap gap-2">{(["consulta", "conferencia", "saida", "transferencia", "inventario"] as ScanMode[]).map((m) => <Btn key={m} variant={mode === m ? "primary" : "secondary"} onClick={() => setMode(m)}>{{ consulta: "Consulta", conferencia: "Conferência", saida: "Saída", transferencia: "Transferência", inventario: "Inventário" }[m]}</Btn>)}</div>

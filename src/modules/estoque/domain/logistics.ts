@@ -1,5 +1,5 @@
 import {
-  DomainError, atomic, audit, balance, findSerial, isAdmin, mustSerial, nextId, nowIso, normalizeCode,
+  DomainError, atomic, audit, balance, findSerial, serialKeyFor, isAdmin, mustSerial, nextId, nowIso, normalizeCode,
   postMovement, requireAdmin, round2, updateSerial,
 } from "./core";
 import { addAssignedCost } from "./costing";
@@ -457,7 +457,7 @@ export function buildKitUnit(db: Db, orderId: Id, kitSerial: string, componentSe
       });
       updateSerial(db, s, { locationId: null, commercial: "baixado" }, by, o.id);
     }
-    const code = normalizeCode(kitSerial);
+    const code = serialKeyFor(db, kitSerial, o.kitProductId);
     if (findSerial(db, code)) throw new DomainError("serie_duplicada", "Série do kit já existe.");
     const total = round2(cost);
     db.serials.push({
