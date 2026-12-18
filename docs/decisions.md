@@ -36,3 +36,5 @@ Formato: data · dúvida · escolha · motivo.
 
 - ICMS na venda (16/12/2026, informado pelo usuário; confirmar com o contador): imobilizado CST 41, CFOP 5551/6551, sem tributos, cBenef RS051514; revenda CST 51, CFOP 5102/6102, 17% com diferimento de 29,4118%, cBenef RS052158.
 - Remessa para troca/substituição (saída "troca"): CFOP 5949/6949, sem cBenef, ICMS 0; imobilizado CST 41; revenda CST 00 com a alíquota estadual (17% no RS; 12% ou 7% fora; 4% importado).
+
+- 2026-12-18 · Regras combinadas para a integração com o Argos (entrada de notas pelo Financeiro com pedido de séries ao Estoque; devolução em quarentena e triagem pelo Jean; insumos informados pelo técnico na OS). · Registradas em `docs/regras-integracao-argos.md`, com o que já existe e o que falta. · Pedido do usuário; nada é enviado até a integração ser ligada.
