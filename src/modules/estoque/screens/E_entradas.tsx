@@ -7,7 +7,7 @@ import {
 import { findSerial } from "../domain/core";
 import {
   adjustClosedCost, applyPriceSheet, closeConference, conferenceSummary, createInbound, decideDivergence, freightShare, setFreight, previewPriceSheet, requestDivergence,
-  reverseInbound, scanSerial, setLotPrice, setSerialPrice, startConference, undoScan, validateNfeKey, canDeleteInbound, deleteInbound } from "../domain/inbound";
+  reverseInbound, scanSerial, setLotPrice, setSerialPrice, startConference, undoScan, validateNfeKey, canDeleteInbound, deleteInbound, needsSerial, quantityToReceive, unitCost } from "../domain/inbound";
 import { resolveScan } from "../domain/mothercode";
 import { parseNfeXml } from "../domain/nfe";
 import { parseCsv } from "../domain/sheets";
@@ -222,13 +222,16 @@ function E04() {
   useEffect(() => { input.current?.focus(); });
 
   if (!inb) return <NotFound />;
-  const sum = conferenceSummary(inb);
+  const sum = conferenceSummary(ctx.db, inb);
   const readOnly = ctx.readOnly || inb.status === "fechada" || (!!inb.conferenceBy && inb.conferenceBy !== ctx.user.id);
-  const curItem = itemId || sum.unreadByItem.find((u) => u.missing > 0)?.itemId || inb.items[0]?.id;
+  const serialItems = inb.items.filter((i) => needsSerial(ctx.db, i));
+  const looseItems = inb.items.filter((i) => !needsSerial(ctx.db, i));
+  const curItem = itemId || sum.unreadByItem.find((u) => u.missing > 0)?.itemId || serialItems[0]?.id;
 
   const submit = (raw: string) => {
     const code = raw.trim();
     if (!code || readOnly) return;
+    if (!curItem) return setLog((l) => [{ ok: false, text: "Nenhum item desta nota usa número de série." }, ...l]);
     if (manual && !reason.trim()) return setLog((l) => [{ ok: false, text: "Digitar à mão exige motivo." }, ...l]);
     const scan = resolveScan(ctx.db, code, "conferencia", inb.companyId, inb.scans.map((s) => s.serial));
     if (scan.kind === "codigo_mae") { setPreview(scan); setVal(""); return; }
@@ -255,7 +258,7 @@ function E04() {
 
   return (
     <>
-      <PageHeader code="E04" title={`Conferência ${inb.number}`} subtitle={`${sum.read} de ${sum.expected} lidas`} actions={<>
+      <PageHeader code="E04" title={`Conferência ${inb.number}`} subtitle={sum.expected ? `${sum.read} de ${sum.expected} lidas` : "Nada para ler nesta nota"} actions={<>
         <Btn variant="secondary" onClick={() => nav(p("/estoque/entradas"))}>Salvar e continuar depois</Btn>
         <LinkBtn to={p(to("/estoque/entradas/:id/divergencias", { id: inb.id }))}>Revisar divergências</LinkBtn>
         <DeleteInbound inb={inb} after={() => nav(p("/estoque/entradas"))} />
@@ -263,13 +266,14 @@ function E04() {
       {readOnly && <div className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{inb.status === "fechada" ? "Entrada fechada." : "Outra pessoa já está conferindo (ou visão Grupo): abre só para ver."}</div>}
       {!online && <div className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">Sem internet: as leituras ficam salvas neste aparelho e sobem sozinhas quando a conexão voltar. Fechar a conferência exige internet.</div>}
       {queue.length > 0 && <div className="mb-3 rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900">{queue.length} leitura(s) guardada(s) no aparelho aguardando envio.</div>}
-      <div className="grid gap-3 lg:grid-cols-[1fr_320px]">
+      {looseItems.length > 0 && <div className="mb-3 rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900">Sem número de série, não precisa ler (entra pela quantidade): {looseItems.map((i) => `${prodName(ctx.db, i.productId)} — ${i.qty} un.`).join(" · ")}</div>}
+      {serialItems.length > 0 && <div className="grid gap-3 lg:grid-cols-[1fr_320px]">
         <Card title="Leitura">
           <form onSubmit={(e) => { e.preventDefault(); submit(val); }} className="space-y-3">
             <Field label="Leia o código (leitor Bluetooth em modo teclado envia Enter ao final)">
               <input ref={input} value={val} onChange={(e) => setVal(e.target.value)} disabled={readOnly} autoComplete="off" className="w-full rounded-md border-2 border-sky-600 px-3 py-3 font-mono text-lg" aria-label="Campo de leitura" />
             </Field>
-            <Field label="Item da nota"><Select value={curItem} onChange={(e) => setItemId(e.target.value)}>{inb.items.map((i) => <option key={i.id} value={i.id}>{prodName(ctx.db, i.productId)} — {inb.scans.filter((s) => s.itemId === i.id).length}/{i.qty}</option>)}</Select></Field>
+            <Field label="Item da nota"><Select value={curItem ?? ""} onChange={(e) => setItemId(e.target.value)}>{serialItems.map((i) => <option key={i.id} value={i.id}>{prodName(ctx.db, i.productId)} — {inb.scans.filter((s) => s.itemId === i.id).length}/{i.qty}</option>)}</Select></Field>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={manual} onChange={(e) => setManual(e.target.checked)} /> Digitar série à mão (exige motivo)</label>
             {manual && <Input placeholder="Motivo" value={reason} onChange={(e) => setReason(e.target.value)} />}
             <Btn type="submit" disabled={readOnly}>Registrar leitura</Btn>
@@ -285,7 +289,7 @@ function E04() {
             {inb.scans.length === 0 && <li className="py-2 text-slate-500">Nenhuma leitura ainda.</li>}
           </ul>
         </Card>
-      </div>
+      </div>}
       {preview && (
         <Modal title="Código-mãe lido (prévia)" onClose={() => setPreview(null)}>
           <p className="mb-2 text-sm">Caixa {preview.motherCode?.box}: {preview.serials.length} série(s). Nada é aplicado até confirmar.</p>
@@ -304,7 +308,7 @@ function E05() {
   const act = useAct();
   const [d, setD] = useState({ kind: "falta" as "falta" | "excesso" | "item_errado" | "avaria", itemId: "", qty: 1, reason: "" });
   if (!inb) return <NotFound />;
-  const sum = conferenceSummary(inb);
+  const sum = conferenceSummary(ctx.db, inb);
   return (
     <>
       <PageHeader code="E05" title={`Divergências ${inb.number}`} subtitle="Divergência exige motivo e aprovação de um administrador." actions={<><LinkBtn to={p(to("/estoque/entradas/:id/conferencia", { id: inb.id }))}>Corrigir</LinkBtn><LinkBtn variant="primary" to={p(to("/estoque/entradas/:id/custos", { id: inb.id }))}>Seguir para os custos</LinkBtn></>} />
@@ -338,23 +342,25 @@ function E06() {
   const [online, setOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
   useEffect(() => { const a = () => setOnline(true), b = () => setOnline(false); window.addEventListener("online", a); window.addEventListener("offline", b); return () => { window.removeEventListener("online", a); window.removeEventListener("offline", b); }; }, []);
   if (!inb) return <NotFound />;
-  const sum = conferenceSummary(inb);
-  const total = inb.scans.reduce((a, s) => a + (s.price ?? 0), 0) * (inb.currency === "BRL" ? 1 : inb.fx) + (inb.freight ?? 0);
+  const sum = conferenceSummary(ctx.db, inb);
+  const loose = inb.items.reduce((a, i) => a + quantityToReceive(ctx.db, inb, i), 0);
+  const looseValue = inb.items.reduce((a, i) => a + quantityToReceive(ctx.db, inb, i) * (i.unitPrice ?? 0), 0);
+  const total = (inb.scans.reduce((a, s) => a + (s.price ?? 0), 0) + looseValue) * (inb.currency === "BRL" ? 1 : inb.fx) + (inb.freight ?? 0);
   const blockers = [
     sum.missingPrice > 0 && `${sum.missingPrice} série(s) sem preço de compra (RN-020)`,
     sum.pendingDivergences > 0 && `${sum.pendingDivergences} divergência(s) aguardando aprovação`,
-    inb.scans.length === 0 && "nenhuma série lida",
+    inb.scans.length === 0 && loose === 0 && "nenhuma série lida",
     !online && "sem internet (fechar exige conexão)",
   ].filter(Boolean) as string[];
   return (
     <>
       <PageHeader code="E06" title={`Fechar conferência ${inb.number}`} actions={<LinkBtn to={p(to("/estoque/entradas/:id/custos", { id: inb.id }))}>Voltar</LinkBtn>} />
       <Card>
-        <KV items={[["Esperadas", sum.expected], ["Lidas", sum.read], ["Destino", ctx.db.locations.find((l) => l.id === inb.destLocationId)?.name], ["Custo do lote", ctx.seeCost ? brl(total) : "oculto"]]} />
+        <KV items={[["Esperadas", sum.expected], ["Lidas", sum.read], ["Sem série (entram pela quantidade)", loose], ["Destino", ctx.db.locations.find((l) => l.id === inb.destLocationId)?.name], ["Custo do lote", ctx.seeCost ? brl(total) : "oculto"]]} />
         {blockers.length > 0 && <ul className="mt-3 list-disc pl-5 text-sm text-red-700" role="alert">{blockers.map((b) => <li key={b}>{b}</li>)}</ul>}
         <p className="mt-3 text-xs text-slate-500">Aplica todas as séries ou nenhuma. Repetir a operação não duplica. Itens não conferidos continuam bloqueados.</p>
         <div className="mt-4">
-          <ConfirmButton variant="primary" label="Confirmar fechamento" message="Fechar a conferência cria as séries e dá entrada no estoque. Depois só estorno ou ajuste." disabled={ctx.readOnly || inb.status === "fechada" || !ctx.can("estoque", "confirmar")} onConfirm={() => act((db) => closeConference(db, inb.id, ctx.user.id), { ok: "Conferência fechada. Estoque atualizado.", go: p(to("/estoque/entradas/:id", { id: inb.id })) })} />
+          <ConfirmButton variant="primary" label="Confirmar fechamento" message="Fechar a conferência dá entrada no estoque. Depois só estorno ou ajuste." disabled={ctx.readOnly || inb.status === "fechada" || !ctx.can("estoque", "confirmar")} onConfirm={() => act((db) => closeConference(db, inb.id, ctx.user.id), { ok: "Conferência fechada. Estoque atualizado.", go: p(to("/estoque/entradas/:id", { id: inb.id })) })} />
         </div>
       </Card>
     </>
@@ -378,10 +384,10 @@ function E07() {
         {ctx.isAdmin && inb.status === "fechada" && <ReasonButton variant="danger" label="Estornar" title="Estornar entrada" onSubmit={(r) => act((db) => reverseInbound(db, inb.id, ctx.user.id, r), { ok: "Entrada estornada.", go: p("/estoque/entradas") })} />}
         <LinkBtn to={p("/estoque/entradas")}>Voltar</LinkBtn></>} />
       <Card><KV items={[["Fornecedor", supName(ctx.db, inb.supplierId)], ["Chave", <span key="k" className="font-mono text-xs">{inb.nfeKey}</span>], ["Situação fiscal", <StatusBadge key="f" s={inb.fiscalStatus} />], ["Conferido por", ctx.db.profiles.find((x) => x.id === inb.conferenceBy)?.name], ["Fechada em", dt(inb.closedAt)]]} /></Card>
-      <Card title="Itens" className="mt-3"><DataTable rows={inb.items} cols={[{ h: "Produto", cell: (i) => prodName(ctx.db, i.productId) }, { h: "Qtd", cell: (i) => i.qty, right: true }, { h: "Lidas", cell: (i) => inb.scans.filter((s) => s.itemId === i.id).length, right: true }]} /></Card>
-      <Card title={`Séries (${sers.length})`} className="mt-3">
+      <Card title="Itens" className="mt-3"><DataTable rows={inb.items} cols={[{ h: "Produto", cell: (i) => prodName(ctx.db, i.productId) }, { h: "Qtd", cell: (i) => i.qty, right: true }, { h: "Lidas", cell: (i) => (needsSerial(ctx.db, i) ? inb.scans.filter((s) => s.itemId === i.id).length : i.receivedQty !== undefined ? `${i.receivedQty} sem série` : "sem série"), right: true }]} /></Card>
+      {inb.items.some((i) => needsSerial(ctx.db, i)) && <Card title={`Séries (${sers.length})`} className="mt-3">
         <DataTable rows={sers} cols={[{ h: "Série", cell: (s) => s.serial }, { h: "Situação", cell: (s) => <StatusBadge s={s.commercial} /> }, ...(ctx.seeCost ? [{ h: "Custo", cell: (s: typeof sers[number]) => brl(s.cost), right: true }] : [])]} onRow={(s) => p(to("/estoque/equipamentos/:id", { id: s.id }))} empty={<p className="text-sm text-slate-500">Séries são criadas ao fechar a conferência.</p>} />
-      </Card>
+      </Card>}
     </>
   );
 }
@@ -415,10 +421,11 @@ function E08() {
             <div className="grid gap-3 sm:grid-cols-4 text-sm">
               <Field label={`Preço unitário (${inb.currency})`}><Input type="number" step="0.01" min={0} disabled={closed} defaultValue={it.unitPrice ?? ""} onBlur={(e) => e.target.value !== "" && Number(e.target.value) !== it.unitPrice && act((db) => setLotPrice(db, inb.id, it.id, Number(e.target.value), ctx.user.id), { ok: "Preço do lote atualizado (séries alteradas à mão foram preservadas)." })} /></Field>
               <div><div className="text-xs text-slate-500">Custo rateado</div><div>{brl(it.allocated + freightShare(inb, it.id))}</div></div>
-              <div><div className="text-xs text-slate-500">Custo total do lote</div><div className="font-semibold">{brl(lines.reduce((a, l) => a + (l.cost ?? 0), 0) + (closed ? 0 : it.allocated + freightShare(inb, it.id)))}</div></div>
-              <div><div className="text-xs text-slate-500">Situação do custo</div><StatusBadge s={lines[0]?.status ?? "provisorio"} /></div>
+              <div><div className="text-xs text-slate-500">Custo total do lote</div><div className="font-semibold">{brl(!needsSerial(ctx.db, it) ? unitCost(inb, it) * (closed ? (it.receivedQty ?? 0) : it.qty) : lines.reduce((a, l) => a + (l.cost ?? 0), 0) + (closed ? 0 : it.allocated + freightShare(inb, it.id)))}</div></div>
+              <div><div className="text-xs text-slate-500">Situação do custo</div><StatusBadge s={lines[0]?.status ?? (closed && !needsSerial(ctx.db, it) ? "definitivo" : "provisorio")} /></div>
             </div>
-            {open === it.id && (
+            {open === it.id && !needsSerial(ctx.db, it) && <p className="mt-3 text-sm text-slate-600">Sem número de série: entra pela quantidade, a {brl(unitCost(inb, it))} por unidade.</p>}
+            {open === it.id && needsSerial(ctx.db, it) && (
               <div className="mt-3">
                 <DataTable rows={lines} cols={[
                   { h: "Série", cell: (l) => l.serial }, { h: "Preço de compra (R$)", cell: (l) => (l.price === null ? <Badge tone="red">sem preço</Badge> : brl(l.price)), right: true },

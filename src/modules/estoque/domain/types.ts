@@ -241,6 +241,7 @@ export interface InboundItem {
   unitPrice: number | null;
   weight: number;
   allocated: number; // custo rateado no lote
+  receivedQty?: number; // item sem número de série: quantidade que entrou no fechamento
 }
 export interface Scan {
   serial: string;

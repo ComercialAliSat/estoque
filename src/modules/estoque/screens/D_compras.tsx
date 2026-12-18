@@ -1,6 +1,7 @@
 import { useState, type ComponentType } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Btn, Card, ConfirmButton, DataTable, Empty, Field, Input, KV, LinkBtn, PageHeader, ReadOnlyBanner, ReasonButton, Select, StatusBadge, useAct } from "../components/ui";
+import { conferenceSummary } from "../domain/inbound";
 import { landedCost } from "../domain/importacao";
 import { cancelOrder, closeOrderWithPending, decideOrder, issueOrder, saveOrder } from "../domain/purchasing";
 import { D06 } from "./importacaoNova";
@@ -162,7 +163,7 @@ function D07() {
       </>} />
       <Card title="Resumo"><KV items={[["Invoice", imp.invoiceNo], ["Fornecedor", supplierName(ctx.db, imp.supplierId)], ["Moeda / câmbio pago", `${imp.currency} / ${imp.fx.toLocaleString("pt-BR", { maximumFractionDigits: 6 })}`], ["Empresa de desembaraço", imp.broker || "—"], ["Incoterm / modal", `${imp.incoterm || "—"} / ${imp.modal || "—"}`], ["Custo real total", ctx.seeCost && landed.total ? brl(landed.total) : "—"]]} /></Card>
       <Card title="Entradas geradas (falta bipar as séries nas que estiverem em conferência)" className="mt-3">
-        <DataTable rows={inbs} cols={[{ h: "Entrada", cell: (i) => i.number }, { h: "Lidas / esperadas", cell: (i) => `${i.scans.length} / ${i.items.reduce((a, x) => a + x.qty, 0)}`, right: true }, { h: "Situação", cell: (i) => <StatusBadge s={i.status} /> }]} onRow={(i) => p(to(i.status === "fechada" ? "/estoque/entradas/:id" : "/estoque/entradas/:id/conferencia", { id: i.id }))} empty={<p className="text-sm text-slate-500">Nenhuma entrada ainda.</p>} />
+        <DataTable rows={inbs} cols={[{ h: "Entrada", cell: (i) => i.number }, { h: "Lidas / esperadas", cell: (i) => { const s = conferenceSummary(ctx.db, i); return s.expected ? `${s.read} / ${s.expected}` : "sem série"; }, right: true }, { h: "Situação", cell: (i) => <StatusBadge s={i.status} /> }]} onRow={(i) => p(to(i.status === "fechada" ? "/estoque/entradas/:id" : "/estoque/entradas/:id/conferencia", { id: i.id }))} empty={<p className="text-sm text-slate-500">Nenhuma entrada ainda.</p>} />
       </Card>
     </>
   );

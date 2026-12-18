@@ -3,16 +3,23 @@
 // é implementado sobre o Supabase (ver supabase/migrations) — decisão registrada em docs/decisions.md.
 import { useSyncExternalStore } from "react";
 import { DomainError, atomic } from "../domain/core";
+import { byCode } from "../domain/products";
 import type { Db } from "../domain/types";
 import { REMOTE } from "./mode";
 import { loadRemote, pushRemote } from "./remote";
 import { DEMO_LISTS, createSeedDb, emptyDb } from "./seed";
 
 const KEY = "estoque.demo.db.v1";
-let db: Db = REMOTE ? emptyDb() : load();
+let db: Db = sortProducts(REMOTE ? emptyDb() : load());
 let saving = false;
 let version = 0;
 const listeners = new Set<() => void>();
+
+// Todas as telas e listas mostram os produtos na sequência do código.
+function sortProducts(d: Db): Db {
+  d.products.sort(byCode);
+  return d;
+}
 
 function load(): Db {
   try {
@@ -36,6 +43,7 @@ function persist() {
 
 function emit() {
   version += 1;
+  sortProducts(db);
   persist();
   listeners.forEach((l) => l());
 }

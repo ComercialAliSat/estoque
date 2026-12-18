@@ -30,6 +30,9 @@ export const ORIGINS: [string, string][] = [
   ["8", "Nacional com conteúdo de importação acima de 70%"],
 ];
 
+/** Ordem dos códigos como a pessoa lê: P-2 antes de P-10, P-99 antes de P-100. */
+export const byCode = (a: Product, b: Product) => a.code.localeCompare(b.code, "pt-BR", { numeric: true, sensitivity: "base" });
+
 export const emptyProduct = (): Product => ({
   id: "", code: "", name: "", unit: "UN", recordType: "P", klass: "equipamento", requiresSerial: true, requiresIccid: false,
   warrantyMonths: 0, ncm: "", active: true, version: 1, kitComponents: [], fiscal: {},

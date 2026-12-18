@@ -2,6 +2,7 @@ import {
   DomainError,
   atomic,
   audit,
+  balance,
   findSerial,
   serialKeyFor,
   idempotent,
@@ -156,6 +157,7 @@ export function scanSerial(
   }
   const item = inb.items.find((i) => i.id === itemId);
   if (!item) throw new DomainError("item", "Item da nota não encontrado.");
+  if (!needsSerial(db, item)) throw new DomainError("sem_serie", "Este produto não usa número de série: ele entra pela quantidade da nota.");
   serial = serialKeyFor(db, serial, item.productId);
   if (inb.scans.some((s) => s.serial === serial)) {
     throw new DomainError("serie_repetida", `Série ${serial} já foi lida nesta nota.`);
@@ -277,6 +279,22 @@ export function decideDivergence(db: Db, inboundId: Id, divId: Id, approve: bool
   if (inb.divergences.every((x) => x.status !== "pendente")) inb.status = "em_conferencia";
 }
 
+/** Produto sem número de série não é lido: entra pela quantidade da nota. */
+export const needsSerial = (db: Db, item: InboundItem) => db.products.find((x) => x.id === item.productId)?.requiresSerial !== false;
+
+/** Quanto do item entra sem leitura: a quantidade da nota menos as faltas aprovadas. */
+export function quantityToReceive(db: Db, inb: Inbound, item: InboundItem): number {
+  if (needsSerial(db, item)) return 0;
+  const short = inb.divergences.filter((d) => d.status === "aprovada" && d.kind === "falta" && d.itemId === item.id).reduce((a, d) => a + d.qty, 0);
+  return Math.max(item.qty - short, 0);
+}
+
+/** Custo de uma unidade em reais: preço da nota mais a parte do rateio e do frete. */
+export function unitCost(inb: Inbound, item: InboundItem): number {
+  const price = round2((item.unitPrice ?? 0) * (inb.currency === "BRL" ? 1 : inb.fx));
+  return round2(price + (item.qty ? round2((item.allocated + freightShare(inb, item.id)) / item.qty) : 0));
+}
+
 export interface ConferenceSummary {
   expected: number;
   read: number;
@@ -285,14 +303,15 @@ export interface ConferenceSummary {
   unreadByItem: { itemId: Id; missing: number }[];
 }
 
-export function conferenceSummary(inb: Inbound): ConferenceSummary {
-  const expected = inb.items.reduce((a, i) => a + i.qty, 0);
+export function conferenceSummary(db: Db, inb: Inbound): ConferenceSummary {
+  const serialized = inb.items.filter((i) => needsSerial(db, i));
+  const expected = serialized.reduce((a, i) => a + i.qty, 0);
   return {
     expected,
     read: inb.scans.length,
     missingPrice: inb.scans.filter((s) => s.price === null || s.price === undefined).length,
     pendingDivergences: inb.divergences.filter((d) => d.status === "pendente").length,
-    unreadByItem: inb.items.map((i) => ({
+    unreadByItem: serialized.map((i) => ({
       itemId: i.id,
       missing: i.qty - inb.scans.filter((s) => s.itemId === i.id).length,
     })),
@@ -308,8 +327,9 @@ export function closeConference(db: Db, inboundId: Id, by: string): Serial[] {
     const inb = mustInbound(db, inboundId);
     if (inb.status === "fechada") throw new DomainError("estado", "Entrada já fechada.");
     if (inb.status === "estornada") throw new DomainError("estado", "Entrada estornada.");
-    const sum = conferenceSummary(inb);
-    if (inb.scans.length === 0) throw new DomainError("sem_leituras", "Nenhuma série lida.");
+    const sum = conferenceSummary(db, inb);
+    const byQty = inb.items.filter((i) => quantityToReceive(db, inb, i) > 0);
+    if (inb.scans.length === 0 && byQty.length === 0) throw new DomainError("sem_leituras", "Nenhuma série lida.");
     if (sum.missingPrice > 0) {
       throw new DomainError("rn020", `RN-020: ${sum.missingPrice} série(s) sem preço de compra. Preencha todos antes de fechar.`);
     }
@@ -377,17 +397,33 @@ export function closeConference(db: Db, inboundId: Id, by: string): Serial[] {
       });
       created.push(s);
     }
+    for (const item of byQty) {
+      item.receivedQty = quantityToReceive(db, inb, item);
+      postMovement(db, {
+        companyId: inb.companyId,
+        productId: item.productId,
+        qty: item.receivedQty,
+        kind: "entrada",
+        fromLocationId: null,
+        toLocationId: inb.destLocationId,
+        refType: "entrada",
+        refId: inb.id,
+        idempotencyKey: `entrada:${inb.id}:lote:${item.id}`,
+        by,
+      });
+    }
     inb.status = "fechada";
     inb.closedAt = nowIso();
     inb.conferenceBy = by;
     for (const o of inb.orderId ? db.orders.filter((x) => x.id === inb.orderId) : []) {
       for (const it of inb.items) {
         const line = o.items.find((l) => l.productId === it.productId);
-        if (line) line.received += inb.scans.filter((s) => s.itemId === it.id).length;
+        if (line) line.received += it.receivedQty ?? inb.scans.filter((s) => s.itemId === it.id).length;
       }
       o.status = o.items.every((l) => l.received >= l.qty) ? "recebido" : "parcial";
     }
-    audit(db, by, "entrada.fechada", inb.id, inb.companyId, `${created.length} séries`);
+    const loose = byQty.reduce((a, i) => a + (i.receivedQty ?? 0), 0);
+    audit(db, by, "entrada.fechada", inb.id, inb.companyId, `${created.length} séries${loose ? ` e ${loose} un. sem série` : ""}`);
     return created;
   });
 }
@@ -426,6 +462,29 @@ export function reverseInbound(db: Db, inboundId: Id, by: string, reason: string
       if (s.commercial !== "disponivel" || s.locationId !== inb.destLocationId) {
         throw new DomainError("serie_movimentada", `Série ${s.serial} já foi movimentada; estorne a operação posterior primeiro.`);
       }
+    }
+    for (const item of inb.items.filter((i) => i.receivedQty)) {
+      const qty = item.receivedQty!;
+      if (balance(db, inb.companyId, item.productId, inb.destLocationId) < qty) {
+        const name = db.products.find((x) => x.id === item.productId)?.name ?? item.productId;
+        throw new DomainError("saldo", `${name}: parte da quantidade já saiu do estoque; estorne a operação posterior primeiro.`);
+      }
+      const mov = db.movements.find((m) => m.idempotencyKey === `entrada:${inb.id}:lote:${item.id}`)!;
+      postMovement(db, {
+        companyId: mov.companyId,
+        productId: mov.productId,
+        qty,
+        kind: "estorno",
+        fromLocationId: mov.toLocationId,
+        toLocationId: null,
+        outcome: "ajuste",
+        refType: "entrada",
+        refId: inb.id,
+        idempotencyKey: `estorno:${mov.id}`,
+        reason,
+        by,
+        reversalOf: mov.id,
+      });
     }
     for (const sc of inb.scans) {
       const s = findSerial(db, sc.serial)!;

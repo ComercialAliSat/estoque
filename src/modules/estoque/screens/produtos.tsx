@@ -4,7 +4,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Btn, Card, DataTable, Empty, ExportBar, Field, Input, KV, LinkBtn, PageHeader, ReadOnlyBanner, Select, StatusBadge, Tabs, Textarea, useAct, useToast, type Col,
 } from "../components/ui";
-import { ProductPicker } from "../components/productPicker";
+import { ProductCombo } from "../components/productPicker";
 import { audit, balance, nextId } from "../domain/core";
 import { compatibleWith, duplicateProduct, emptyProduct, LIST_KINDS, saveProductExtra, SPEC_SUGGESTIONS, listName, ORIGINS, PRODUCT_TYPES, productQty, saveListItem, setProductActive } from "../domain/products";
 import { isKit, saveKit } from "../domain/kits";
@@ -161,7 +161,7 @@ function C02() {
             <h3 className="mb-2 text-sm font-semibold">Componentes do kit</h3>
             <ul className="mb-2 text-sm">{f.kitComponents.map((c) => <li key={c.productId}>{c.qty} × {ctx.db.products.find((x) => x.id === c.productId)?.name} <Btn variant="ghost" onClick={() => set("kitComponents", f.kitComponents.filter((k) => k.productId !== c.productId))}>remover</Btn></li>)}</ul>
             <div className="flex gap-2">
-              <ProductPicker ariaLabel="Componente" value={comp.productId} onChange={(v) => setComp({ ...comp, productId: v })} options={ctx.db.products.filter((x) => x.klass !== "kit" && x.id !== f.id)} />
+              <ProductCombo className="min-w-0 flex-1" ariaLabel="Componente" value={comp.productId} onChange={(v) => setComp({ ...comp, productId: v })} options={ctx.db.products.filter((x) => x.klass !== "kit" && x.id !== f.id)} />
               <Input type="number" min={1} value={comp.qty} onChange={(e) => setComp({ ...comp, qty: Number(e.target.value) })} className="w-24" />
               <Btn variant="secondary" disabled={!comp.productId} onClick={() => { set("kitComponents", [...f.kitComponents.filter((k) => k.productId !== comp.productId), comp]); setComp({ productId: "", qty: 1 }); }}>Adicionar</Btn>
             </div>
@@ -464,7 +464,7 @@ function C19() {
           <div className="grid gap-2">
             {f.components.map((c, i) => (
               <div key={i} className="flex gap-2">
-                <ProductPicker ariaLabel={`Produto ${i + 1}`} value={c.productId} onChange={(v) => setComp(i, { productId: v })}
+                <ProductCombo className="min-w-0 flex-1" ariaLabel={`Produto ${i + 1}`} value={c.productId} onChange={(v) => setComp(i, { productId: v })}
                   options={options.filter((x) => x.id === c.productId || !f.components.some((o) => o.productId === x.id))} />
                 <Input aria-label="Quantidade" type="number" min={1} step={1} className="w-24" value={c.qty} onChange={(e) => setComp(i, { qty: Number(e.target.value) })} />
                 <Btn variant="ghost" disabled={f.components.length <= 2} onClick={() => setF({ ...f, components: f.components.filter((_, k) => k !== i) })}>Remover</Btn>

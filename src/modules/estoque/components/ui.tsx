@@ -1,5 +1,6 @@
 import {
-  createContext, useCallback, useContext, useState,
+  Children, createContext, isValidElement, useCallback, useContext, useState,
+  type ChangeEvent,
   type ButtonHTMLAttributes, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type TextareaHTMLAttributes,
 } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -8,6 +9,7 @@ import type { Db } from "../domain/types";
 import { toCsv, toXls, type Cell } from "../domain/sheets";
 import { download } from "../format";
 import { useCtx } from "../session";
+import { Combo, type Option } from "./combo";
 
 // ---------- Toast ----------
 interface ToastApi {
@@ -131,7 +133,7 @@ export const toneFor = (s: string): keyof typeof TONES =>
 export const StatusBadge = ({ s }: { s: string }) => <Badge tone={toneFor(s)}>{s.replace(/_/g, " ")}</Badge>;
 
 // ---------- Formulário ----------
-const inputCls = "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-600 focus:outline-none focus:ring-1 focus:ring-sky-600 disabled:bg-slate-100";
+export const inputCls = "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-600 focus:outline-none focus:ring-1 focus:ring-sky-600 disabled:bg-slate-100";
 export function Field({ label, hint, children, className = "" }: { label: string; hint?: string; children: ReactNode; className?: string }) {
   return (
     <label className={`block text-sm ${className}`}>
@@ -144,7 +146,25 @@ export function Field({ label, hint, children, className = "" }: { label: string
 // largura informada por quem usa substitui o w-full (senão o w-full vence e o campo ocupa a linha toda)
 const cls = (extra = "") => `${/(^|\s)w-/.test(extra) ? inputCls.replace("w-full ", "") : inputCls} ${extra}`;
 export const Input = (p: InputHTMLAttributes<HTMLInputElement>) => <input {...p} className={cls(p.className)} />;
-export const Select = (p: SelectHTMLAttributes<HTMLSelectElement>) => <select {...p} className={cls(p.className)} />;
+const textOf = (n: ReactNode): string => Children.toArray(n).map((c) => (typeof c === "string" || typeof c === "number" ? String(c) : "")).join("");
+
+/**
+ * Lista de escolha. Lista vinda do cadastro (ou com muitas opções) ganha busca: rolar ou escrever no mesmo campo.
+ * Escolhas fixas e curtas (Sim/Não, Entrada/Saída) continuam como lista simples.
+ */
+export function Select(p: SelectHTMLAttributes<HTMLSelectElement>) {
+  const options: Option[] = Children.toArray(p.children).flatMap((c) => {
+    if (!isValidElement<{ value?: string | number; children?: ReactNode; disabled?: boolean }>(c)) return [];
+    const label = textOf(c.props.children);
+    return [{ value: String(c.props.value ?? label), label, disabled: c.props.disabled }];
+  });
+  // Opção com key veio de um .map, ou seja, do cadastro; as fixas, escritas na tela, não têm.
+  const fromData = [p.children].flat(2).some((c) => isValidElement(c) && c.key !== null);
+  if (!fromData && options.length <= 5) return <select {...p} className={cls(p.className)} />;
+  // As telas só usam e.target.value.
+  return <Combo options={options} value={String(p.value ?? "")} disabled={p.disabled} ariaLabel={p["aria-label"]} className={p.className} inputClassName={inputCls}
+    onChange={(value) => p.onChange?.({ target: { value } } as ChangeEvent<HTMLSelectElement>)} />;
+}
 export const Textarea = (p: TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea {...p} className={cls(p.className)} />;
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
