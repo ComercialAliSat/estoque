@@ -223,6 +223,8 @@ export interface Inbound {
   destLocationId: Id;
   currency: string;
   fx: number;
+  /** frete da nota, em reais: entra no custo, dividido pelo valor dos itens */
+  freight?: number;
   status: InboundStatus;
   fiscalStatus: "autorizada" | "nao_verificada";
   items: InboundItem[];

@@ -6,6 +6,8 @@ import {
   Select, Textarea, useAct, useToast, type Col,
 } from "../components/ui";
 import { ProductCombo } from "../components/productPicker";
+import { isKit } from "../domain/kits";
+import { KitEntry } from "./kitEntry";
 import { AUDIT_NOTE_LABEL, AUDIT_REASONS, entryProblem, exitProblem, itemTotals, postAuditNote } from "../domain/adjustments";
 import { findSerial, normalizeCode, serialKeyFor } from "../domain/core";
 import { parseSerialList } from "../domain/mothercode";
@@ -74,6 +76,7 @@ function H09() {
   const entrada = d.direction === "entrada";
   const product = db.products.find((x) => x.id === line.productId);
   const serialized = !!product?.requiresSerial;
+  const kit = !!product && isKit(product);
   const locations = db.locations.filter((l) => l.companyId === company.id && l.active && !["cliente", "transito"].includes(l.type));
   const used = new Set(d.items.flatMap((i) => i.serials));
   const taxTypes = db.taxTypes.filter((t) => t.companyId === company.id && t.active);
@@ -136,14 +139,14 @@ function H09() {
       <Card title="Adicionar item" className="mt-3">
         <div className="grid gap-3 sm:grid-cols-4">
           <Field label="Produto" className="sm:col-span-2"><ProductCombo ariaLabel="Produto" value={line.productId} disabled={d.reading.length > 0 && !!product} onChange={(productId) => setLine({ ...line, productId })} options={db.products.filter((x) => x.active)} /></Field>
-          {(entrada || !serialized) && <Field label="Valor unitário (R$)"><Input type="number" min={0} step="0.01" value={line.unitCost} onChange={(e) => setLine({ ...line, unitCost: e.target.value })} /></Field>}
-          {product && !serialized && <Field label="Quantidade"><Input type="number" min={1} value={line.qty} onChange={(e) => setLine({ ...line, qty: e.target.value })} /></Field>}
+          {!kit && (entrada || !serialized) && <Field label="Valor unitário (R$)"><Input type="number" min={0} step="0.01" value={line.unitCost} onChange={(e) => setLine({ ...line, unitCost: e.target.value })} /></Field>}
+          {product && !kit && !serialized && <Field label="Quantidade"><Input type="number" min={1} value={line.qty} onChange={(e) => setLine({ ...line, qty: e.target.value })} /></Field>}
           <Field label="Preencher com um tipo de tributação" className="sm:col-span-2"><Select value="" onChange={(e) => applyTaxType(e.target.value)}><option value="">Digitar à mão</option>{taxTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></Field>
           <Field label="CFOP"><Input value={line.cfop} onChange={(e) => setLine({ ...line, cfop: e.target.value })} /></Field>
           <Field label="CST"><Input value={line.cst} onChange={(e) => setLine({ ...line, cst: e.target.value })} /></Field>
           {(["icms", "ipi", "pis", "cofins"] as const).map((k) => <Field key={k} label={`${k.toUpperCase()} (%)`}><Input type="number" min={0} step="0.01" value={line[k]} onChange={(e) => setLine({ ...line, [k]: e.target.value })} /></Field>)}
         </div>
-        {serialized && (
+        {serialized && !kit && (
           <>
             <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); read(); }}>
               <Input autoFocus className="max-w-md font-mono" aria-label="Campo de leitura" placeholder="Bipe a série ou o código-mãe" value={code} onChange={(e) => setCode(e.target.value)} />
@@ -153,7 +156,13 @@ function H09() {
             <div className="mt-1 flex flex-wrap gap-2">{d.reading.map((s) => <Badge key={s} tone="blue">{s} <button aria-label={`Remover ${s}`} onClick={() => save({ ...d, reading: d.reading.filter((x) => x !== s) })}>✕</button></Badge>)}</div>
           </>
         )}
-        <div className="mt-3"><Btn variant="secondary" onClick={addItem} disabled={!product}>Adicionar item à nota</Btn></div>
+        {kit && entrada && (
+          <KitEntry key={product.id} kit={product} companyId={company.id} used={used}
+            tax={{ cfop: line.cfop.trim(), cst: line.cst.trim(), icms: Number(line.icms), ipi: Number(line.ipi), pis: Number(line.pis), cofins: Number(line.cofins) }}
+            onAdd={(items) => { save({ ...d, items: [...d.items, ...items] }); setLine({ ...line, productId: "" }); }} />
+        )}
+        {kit && !entrada && <p className="mt-3 text-sm text-amber-800">Kit não sai por nota de auditoria: dê saída nos componentes, ou venda o kit em Saídas.</p>}
+        {!kit && <div className="mt-3"><Btn variant="secondary" onClick={addItem} disabled={!product}>Adicionar item à nota</Btn></div>}
       </Card>
 
       <Card title={`Itens da nota (${total.qty} unidade(s))`} className="mt-3">

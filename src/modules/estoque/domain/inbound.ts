@@ -28,6 +28,7 @@ export interface NewInbound {
   importId?: Id;
   currency?: string;
   fx?: number;
+  freight?: number;
   items: { productId: Id; qty: number; unitPrice: number | null; weight?: number }[];
 }
 
@@ -67,6 +68,7 @@ export function createInbound(db: Db, input: NewInbound, by: string): Inbound {
     destLocationId: input.destLocationId,
     currency: input.currency ?? "BRL",
     fx: input.fx ?? 1,
+    freight: round2(input.freight ?? 0),
     status: "rascunho",
     fiscalStatus: "nao_verificada",
     items,
@@ -93,6 +95,24 @@ export function deleteInbound(db: Db, inboundId: Id, by: string) {
     imp.status = "em_transito";
   }
   audit(db, by, "entrada.excluida", inb.id, inb.companyId, `${inb.number} · chave ${inb.nfeKey}`);
+}
+
+/** Parte do frete de cada item, proporcional ao valor (sem preço em nenhum, proporcional à quantidade). */
+export function freightShare(inb: Inbound, itemId: Id): number {
+  const value = (i: InboundItem) => i.qty * (i.unitPrice ?? 0);
+  const weight = inb.items.some((i) => value(i) > 0) ? value : (i: InboundItem) => i.qty;
+  const total = inb.items.reduce((a, i) => a + weight(i), 0);
+  const item = inb.items.find((i) => i.id === itemId);
+  return item && total ? round2(((inb.freight ?? 0) * weight(item)) / total) : 0;
+}
+
+export function setFreight(db: Db, inboundId: Id, value: number, by: string) {
+  requireAdmin(db, by, "informar o frete");
+  const inb = mustInbound(db, inboundId);
+  if (inb.status === "fechada" || inb.status === "estornada") throw new DomainError("estado", "Entrada já fechada.");
+  if (!(value >= 0)) throw new DomainError("preco", "Frete inválido.");
+  inb.freight = round2(value);
+  audit(db, by, "entrada.frete", inb.id, inb.companyId, String(inb.freight));
 }
 
 export function startConference(db: Db, inboundId: Id, by: string) {
@@ -309,7 +329,7 @@ export function closeConference(db: Db, inboundId: Id, by: string): Serial[] {
     for (const sc of inb.scans) {
       const item = inb.items.find((i) => i.id === sc.itemId)!;
       const price = round2((sc.price as number) * (inb.currency === "BRL" ? 1 : inb.fx));
-      const perUnitAllocated = item.qty ? round2(item.allocated / item.qty) : 0;
+      const perUnitAllocated = item.qty ? round2((item.allocated + freightShare(inb, item.id)) / item.qty) : 0;
       const s: Serial = {
         id: nextId(db, "ser"),
         serial: sc.serial,

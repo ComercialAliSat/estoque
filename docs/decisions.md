@@ -39,3 +39,4 @@ Formato: data · dúvida · escolha · motivo.
 
 - 2026-12-18 · Regras combinadas para a integração com o Argos (entrada de notas pelo Financeiro com pedido de séries ao Estoque; devolução em quarentena e triagem pelo Jean; insumos informados pelo técnico na OS). · Registradas em `docs/regras-integracao-argos.md`, com o que já existe e o que falta. · Pedido do usuário; nada é enviado até a integração ser ligada.
 - 2026-12-18 · Número de série pode se repetir em produtos diferentes (pedido do usuário). · O segundo produto grava "SÉRIE~CÓDIGO-DO-PRODUTO"; ao bipar um número repetido as telas perguntam o produto. No mesmo produto continua recusado. · Sem mudança no banco.
+- 2026-12-18 · Frete na entrada por nota (dividido pelo valor dos itens, entra no custo) e entrada de kit pronto pela nota de auditoria (lança cada componente; o kit não tem saldo próprio). · Frete como custo: confirmar com o contador.

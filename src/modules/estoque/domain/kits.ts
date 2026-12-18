@@ -2,7 +2,7 @@
 // O kit não tem estoque próprio: os componentes ficam no estoque até a venda, que baixa cada um deles.
 import { DomainError, atomic, audit, balance, mustSerial, nextId } from "./core";
 import { addOutboundSerial, eligibilityProblem, mustOutbound } from "./sales";
-import type { Db, Id, Outbound, Product } from "./types";
+import type { AuditNoteItem, Db, Id, Outbound, Product } from "./types";
 
 export const isKit = (p: Product | undefined): boolean => !!p && p.klass === "kit" && p.kitComponents.length > 0;
 
@@ -128,4 +128,23 @@ export function swapKitSerial(db: Db, outboundId: Id, oldSerial: string, code: s
 
 export function materialQty(o: Outbound, productId: Id): number {
   return (o.kits ?? []).flatMap((k) => k.materials).filter((m) => m.productId === productId).reduce((a, m) => a + m.qty, 0);
+}
+
+/** Entrada de um kit que já chegou montado: vira entrada de cada componente (o kit não tem saldo próprio). */
+export function kitEntryItems(
+  db: Db,
+  input: { kitProductId: Id; kits: number; serials: Record<Id, string[]>; costs: Record<Id, number | undefined>; tax: Pick<AuditNoteItem, "cfop" | "cst" | "icms" | "ipi" | "pis" | "cofins"> },
+): AuditNoteItem[] {
+  const kit = product(db, input.kitProductId);
+  if (!isKit(kit)) throw new DomainError("kit", "Escolha um kit.");
+  if (!(Number.isInteger(input.kits) && input.kits > 0)) throw new DomainError("qtd_invalida", "Informe quantos kits.");
+  return kit!.kitComponents.map((c) => {
+    const part = product(db, c.productId)!;
+    const qty = c.qty * input.kits;
+    const serials = part.requiresSerial ? input.serials[c.productId] ?? [] : [];
+    if (part.requiresSerial && serials.length !== qty) throw new DomainError("serie", `${part.name}: leia ${qty} série(s), há ${serials.length}.`);
+    const unitCost = input.costs[c.productId];
+    if (unitCost === undefined || !(unitCost >= 0)) throw new DomainError("preco", `${part.name}: informe o valor unitário.`);
+    return { productId: c.productId, serials, qty, unitCost, ...input.tax };
+  });
 }

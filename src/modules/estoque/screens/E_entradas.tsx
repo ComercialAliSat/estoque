@@ -6,7 +6,7 @@ import {
 } from "../components/ui";
 import { findSerial } from "../domain/core";
 import {
-  adjustClosedCost, applyPriceSheet, closeConference, conferenceSummary, createInbound, decideDivergence, previewPriceSheet, requestDivergence,
+  adjustClosedCost, applyPriceSheet, closeConference, conferenceSummary, createInbound, decideDivergence, freightShare, setFreight, previewPriceSheet, requestDivergence,
   reverseInbound, scanSerial, setLotPrice, setSerialPrice, startConference, undoScan, validateNfeKey, canDeleteInbound, deleteInbound } from "../domain/inbound";
 import { resolveScan } from "../domain/mothercode";
 import { parseNfeXml } from "../domain/nfe";
@@ -80,6 +80,7 @@ function E02() {
     order ? order.items.map((i) => ({ code: "", name: prodName(ctx.db, i.productId), productId: i.productId, qty: Math.max(1, i.qty - i.received), unitPrice: String(i.unitPrice), weight: 0 })) : [{ code: "", name: "", productId: "", qty: 1, unitPrice: "", weight: 0 }],
   );
   const [msg, setMsg] = useState("");
+  const [freight, setFreightValue] = useState("");
   const upd = (i: number, patch: Partial<DraftItem>) => setItems(items.map((x, k) => (k === i ? { ...x, ...patch } : x)));
   const onXml = async (f: File | undefined) => {
     if (!f) return;
@@ -87,6 +88,7 @@ function E02() {
     if (!r) return setMsg("XML inválido: não foi possível ler a chave e os itens.");
     if (r.destCnpj && ctx.company && r.destCnpj !== ctx.company.cnpj.replace(/\D/g, "")) return setMsg("O destinatário da nota não é o CNPJ da empresa atual.");
     setKey(r.key);
+    setFreightValue(r.freight ? String(r.freight) : "");
     setItems(r.items.map((it) => ({ ...it, productId: ctx.db.products.find((x) => x.code === it.code)?.id ?? "", weight: 0 })));
     setMsg(`XML lido: ${r.items.length} item(ns). Vincule os produtos que faltam.`);
   };
@@ -96,7 +98,7 @@ function E02() {
     if (items.some((i) => !i.productId)) throw new Error("Item sem produto bloqueia a conferência: vincule ou crie o produto.");
     return createInbound(db, {
       companyId: ctx.company.id, supplierId, nfeKey: key, destLocationId: dest, orderId: order?.id, importId: imp?.id,
-      currency: imp?.currency ?? order?.currency ?? "BRL", fx: imp?.fx,
+      currency: imp?.currency ?? order?.currency ?? "BRL", fx: imp?.fx, freight: Number(freight) || 0,
       items: items.map((i) => ({ productId: i.productId, qty: i.qty, unitPrice: i.unitPrice === "" || !ctx.seeCost && !order && !imp ? (i.unitPrice === "" ? null : Number(i.unitPrice)) : Number(i.unitPrice), weight: i.weight })),
     }, ctx.user.id);
   }, { ok: "Entrada criada.", go: (i) => p(to("/estoque/entradas/:id/itens", { id: i.id })) });
@@ -125,6 +127,7 @@ function E02() {
           </div>
         ))}
         <div className="flex gap-2"><Btn variant="secondary" onClick={() => setItems([...items, { code: "", name: "", productId: "", qty: 1, unitPrice: "", weight: 0 }])}>+ Item</Btn><LinkBtn to={p("/cadastros/produtos/novo")}>Criar produto</LinkBtn></div>
+        {ctx.seeCost && <Field label="Frete da nota (R$)" hint="Entra no custo dos itens, dividido pelo valor de cada um." className="mt-3 max-w-xs"><Input type="number" min={0} step="0.01" value={freight} onChange={(e) => setFreightValue(e.target.value)} /></Field>}
         <div className="mt-4 flex gap-2"><Btn onClick={go} disabled={ctx.readOnly || !ctx.can("estoque", "criar")}>Continuar</Btn><Btn variant="secondary" onClick={() => nav(p("/estoque/entradas"))}>Cancelar</Btn></div>
       </Card>
     </>
@@ -151,6 +154,7 @@ function E03() {
             ? <Input type="number" min={0} step="0.01" className="w-32 text-right" value={prices[i.id] ?? (i.unitPrice ?? "")} onChange={(e) => setPrices({ ...prices, [i.id]: e.target.value })} onBlur={() => { const v = prices[i.id]; if (v !== undefined && v !== "") act((db) => setLotPrice(db, inb.id, i.id, Number(v), ctx.user.id)); }} />
             : (ctx.seeCost ? brl(i.unitPrice) : "oculto") },
         ]} />
+        {ctx.seeCost && <Field label="Frete da nota (R$)" hint="Entra no custo dos itens, dividido pelo valor de cada um." className="mt-3 max-w-xs"><Input type="number" min={0} step="0.01" disabled={inb.status === "fechada"} defaultValue={inb.freight || ""} onBlur={(e) => { const v = Number(e.target.value) || 0; if (v !== (inb.freight ?? 0)) act((db) => setFreight(db, inb.id, v, ctx.user.id), { ok: "Frete registrado." }); }} /></Field>}
         <p className="mt-2 text-xs text-slate-500">Item sem produto bloqueia a conferência. <LinkBtn to={p("/cadastros/produtos/novo")}>Criar produto</LinkBtn></p>
         {missing && <p className="mt-2 text-sm text-red-700" role="alert">Há item sem preço de compra. Um administrador precisa preencher antes de iniciar a conferência.</p>}
         <div className="mt-4 flex gap-2">
@@ -335,7 +339,7 @@ function E06() {
   useEffect(() => { const a = () => setOnline(true), b = () => setOnline(false); window.addEventListener("online", a); window.addEventListener("offline", b); return () => { window.removeEventListener("online", a); window.removeEventListener("offline", b); }; }, []);
   if (!inb) return <NotFound />;
   const sum = conferenceSummary(inb);
-  const total = inb.scans.reduce((a, s) => a + (s.price ?? 0), 0) * (inb.currency === "BRL" ? 1 : inb.fx);
+  const total = inb.scans.reduce((a, s) => a + (s.price ?? 0), 0) * (inb.currency === "BRL" ? 1 : inb.fx) + (inb.freight ?? 0);
   const blockers = [
     sum.missingPrice > 0 && `${sum.missingPrice} série(s) sem preço de compra (RN-020)`,
     sum.pendingDivergences > 0 && `${sum.pendingDivergences} divergência(s) aguardando aprovação`,
@@ -410,8 +414,8 @@ function E08() {
           <Card key={it.id} className="mb-3" title={`${prodName(ctx.db, it.productId)} · ${it.qty} un.`} actions={<Btn variant="ghost" onClick={() => setOpen(open === it.id ? null : it.id)}>{open === it.id ? "Fechar lote" : "Abrir lote"}</Btn>}>
             <div className="grid gap-3 sm:grid-cols-4 text-sm">
               <Field label={`Preço unitário (${inb.currency})`}><Input type="number" step="0.01" min={0} disabled={closed} defaultValue={it.unitPrice ?? ""} onBlur={(e) => e.target.value !== "" && Number(e.target.value) !== it.unitPrice && act((db) => setLotPrice(db, inb.id, it.id, Number(e.target.value), ctx.user.id), { ok: "Preço do lote atualizado (séries alteradas à mão foram preservadas)." })} /></Field>
-              <div><div className="text-xs text-slate-500">Custo rateado</div><div>{brl(it.allocated)}</div></div>
-              <div><div className="text-xs text-slate-500">Custo total do lote</div><div className="font-semibold">{brl(lines.reduce((a, l) => a + (l.cost ?? 0), 0) + (closed ? 0 : it.allocated))}</div></div>
+              <div><div className="text-xs text-slate-500">Custo rateado</div><div>{brl(it.allocated + freightShare(inb, it.id))}</div></div>
+              <div><div className="text-xs text-slate-500">Custo total do lote</div><div className="font-semibold">{brl(lines.reduce((a, l) => a + (l.cost ?? 0), 0) + (closed ? 0 : it.allocated + freightShare(inb, it.id)))}</div></div>
               <div><div className="text-xs text-slate-500">Situação do custo</div><StatusBadge s={lines[0]?.status ?? "provisorio"} /></div>
             </div>
             {open === it.id && (
