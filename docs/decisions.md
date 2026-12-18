@@ -45,3 +45,8 @@ Formato: data · dúvida · escolha · motivo.
 - Item de produto sem número de série entra pela quantidade ao fechar a conferência (menos faltas aprovadas); o estorno devolve a quantidade, se ainda houver saldo.
 - Produtos aparecem sempre na ordem numérica do código (P-2 antes de P-10, P-99 antes de P-100).
 - `Select` vira campo com busca quando as opções vêm do cadastro ou passam de 5; escolhas fixas e curtas continuam lista simples.
+
+## 2026-12-18 — Menu mais curto
+- Saem do menu e passam a ser abertas por botão: grupos e categorias, montagem de kits e códigos-mãe (em Produtos); política DIFAL e ativo imobilizado (em Tipos de tributação); ajustes de auditoria (em Entradas).
+- Pendências e pontos a confirmar aparecem no Painel inicial; o sino leva para lá.
+- Saem do menu sem botão: leitor universal (segue em Códigos-mãe, "Ler código"), configuração inicial e áreas e permissões (permissões virão da integração com o Argos; continuam editáveis por usuário).

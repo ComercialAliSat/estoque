@@ -27,7 +27,7 @@ function B01() {
   return (
     <>
       <PageHeader code="B01" title="Painel inicial" subtitle={ctx.isGroup ? "Visão Grupo (somente leitura)" : ctx.company?.name}
-        actions={ctx.isAdmin ? <LinkBtn to={p("/pendencias/decisoes")}>Pontos a confirmar</LinkBtn> : undefined} />
+      />
       {cards.length === 0 ? <Empty text="Nenhuma informação liberada para a sua área." /> : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {cards.map((c) => (
@@ -37,6 +37,14 @@ function B01() {
             </Link>
           ))}
         </div>
+      )}
+      <h2 className="mb-2 mt-6 text-base font-semibold">Pendências e avisos</h2>
+      <Pendencias />
+      {ctx.isAdmin && (
+        <details className="mt-6">
+          <summary className="cursor-pointer text-base font-semibold">Pontos a confirmar ({ctx.db.decisions.filter((d) => !d.decided).length} em aberto)</summary>
+          <div className="mt-2"><Decisoes /></div>
+        </details>
       )}
     </>
   );
@@ -89,7 +97,7 @@ const SEEN_KEY = "estoque.pendencias.vistas";
 function loadSeen(): string[] {
   try { return JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]"); } catch { return []; }
 }
-function B03() {
+function Pendencias() {
   const ctx = useCtx();
   const { db, companyIds } = ctx;
   const [seen, setSeen] = useState<string[]>(loadSeen);
@@ -110,7 +118,6 @@ function B03() {
   overdueTransfers(db).filter((t) => scoped(t.companyId)).forEach((t) => items.push({ id: `tr_${t.id}`, kind: "Trânsito", text: `Transferência atrasada (${t.serials.length} série(s))`, to: "/estoque/transferencias/transito" }));
   return (
     <>
-      <PageHeader code="B03" title="Pendências e avisos" subtitle="Marcar como visto não resolve a pendência." />
       {items.length === 0 ? <Empty text="Nenhuma pendência. Tudo em dia." /> : (
         <Card>
           <ul className="divide-y divide-slate-100">
@@ -127,16 +134,23 @@ function B03() {
   );
 }
 
+function B03() {
+  return (
+    <>
+      <PageHeader code="B03" title="Pendências e avisos" subtitle="Marcar como visto não resolve a pendência." />
+      <Pendencias />
+    </>
+  );
+}
+
 // ---- B04 ----
-function B04() {
+function Decisoes() {
   const ctx = useCtx();
   const act = useAct();
   const [target, setTarget] = useState<string | null>(null);
   const [note, setNote] = useState("");
   return (
     <>
-      <PageHeader code="B04" title="Pontos a confirmar" subtitle="Pontos em aberto da especificação, com o padrão assumido e a tela de ajuste. Marcar como decidido não muda o comportamento sozinho."
-        actions={<LinkBtn to={p("")}>Voltar</LinkBtn>} />
       <div className="space-y-3">
         {ctx.db.decisions.map((d) => (
           <Card key={d.id} title={<>{d.title} {d.decided ? <Badge tone="green">decidido</Badge> : <Badge tone="amber">em aberto</Badge>}</>}
@@ -162,6 +176,16 @@ function B04() {
           </div>
         </Modal>
       )}
+    </>
+  );
+}
+
+function B04() {
+  return (
+    <>
+      <PageHeader code="B04" title="Pontos a confirmar" subtitle="Pontos em aberto da especificação, com o padrão assumido e a tela de ajuste. Marcar como decidido não muda o comportamento sozinho."
+        actions={<LinkBtn to={p("")}>Voltar</LinkBtn>} />
+      <Decisoes />
     </>
   );
 }

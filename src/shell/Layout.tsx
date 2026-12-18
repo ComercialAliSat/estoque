@@ -92,7 +92,7 @@ export function Layout() {
               aria-label="Busca global"
             />
           </form>
-          <Link to={p("/pendencias")} className="relative rounded-md px-2 py-1 text-sm hover:bg-slate-100" aria-label="Pendências">
+          <Link to={p("")} className="relative rounded-md px-2 py-1 text-sm hover:bg-slate-100" aria-label="Pendências">
             🔔{pend > 0 && <span className="ml-1 rounded-full bg-red-600 px-1.5 text-xs text-white">{pend}</span>}
           </Link>
           <Link to={p("/perfil")} className="text-sm text-slate-700 hover:underline">{ctx.user.name}</Link>

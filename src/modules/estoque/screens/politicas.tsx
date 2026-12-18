@@ -1,5 +1,6 @@
 import { useState, type ComponentType } from "react";
-import { Btn, Card, ConfirmButton, DataTable, ExportBar, Field, Input, Modal, PageHeader, Select, useAct, type Col } from "../components/ui";
+import { Btn, Card, ConfirmButton, DataTable, ExportBar, Field, Input, LinkBtn, Modal, PageHeader, Select, useAct, type Col } from "../components/ui";
+import { p } from "../routes";
 import { UFS, addDifalRule, currentDifal, loadAssetTable, loadDifalTable, saveAssetRow, today } from "../domain/politicas";
 import type { AssetTaxRow, DifalRule } from "../domain/types";
 import { useCtx } from "../session";
@@ -25,7 +26,7 @@ function C17() {
   ];
   return (
     <>
-      <PageHeader code="C17" title="Política DIFAL" subtitle="Diferencial de alíquota nas vendas a não contribuintes de ICMS. Origem fixa: RS. Alterações criam um novo registro; o histórico é preservado." actions={<><ExportBar name="difal" rows={history ? all : current} cols={cols.slice(0, 5)} /><Btn variant="secondary" onClick={() => setHistory(!history)}>{history ? "Ver só vigentes" : "Ver histórico"}</Btn></>} />
+      <PageHeader code="C17" title="Política DIFAL" subtitle="Diferencial de alíquota nas vendas a não contribuintes de ICMS. Origem fixa: RS. Alterações criam um novo registro; o histórico é preservado." actions={<><LinkBtn to={p("/cadastros/tributacao")}>Voltar à tributação</LinkBtn><ExportBar name="difal" rows={history ? all : current} cols={cols.slice(0, 5)} /><Btn variant="secondary" onClick={() => setHistory(!history)}>{history ? "Ver só vigentes" : "Ver histórico"}</Btn></>} />
       {ctx.db.difalRules.length === 0 && <Card className="mb-3"><p className="mb-2 text-sm">Nenhum registro ainda.</p><ConfirmButton variant="primary" label="Carregar a política enviada" message="Gravar as 27 UFs da política DIFAL (vigência 13/05/2026)?" disabled={locked} onConfirm={() => act((db) => loadDifalTable(db, ctx.user.id), { ok: "Política DIFAL carregada." })} /></Card>}
       <DataTable rows={history ? all : current} cols={cols} />
       {edit && (
@@ -58,7 +59,7 @@ function C18() {
   ];
   return (
     <>
-      <PageHeader code="C18" title="Tributação do ativo imobilizado" subtitle="Tabela de consulta. Na venda de imobilizado vale a regra CST 41, CFOP 5551 (no RS) ou 6551 (fora), sem tributos." actions={<ExportBar name="ativo-imobilizado" rows={ctx.db.assetTaxRows} cols={cols.slice(0, 5)} />} />
+      <PageHeader code="C18" title="Tributação do ativo imobilizado" subtitle="Tabela de consulta. Na venda de imobilizado vale a regra CST 41, CFOP 5551 (no RS) ou 6551 (fora), sem tributos." actions={<><LinkBtn to={p("/cadastros/tributacao")}>Voltar à tributação</LinkBtn><ExportBar name="ativo-imobilizado" rows={ctx.db.assetTaxRows} cols={cols.slice(0, 5)} /></>} />
       {ctx.db.assetTaxRows.length === 0 && <Card className="mb-3"><p className="mb-2 text-sm">Nenhum registro ainda.</p><ConfirmButton variant="primary" label="Carregar a tabela enviada" message="Gravar as 28 linhas do convênio padrão (27 UFs e exterior)?" disabled={ctx.readOnly || !ctx.can("fiscal", "criar")} onConfirm={() => act((db) => loadAssetTable(db, ctx.user.id), { ok: "Tabela carregada." })} /></Card>}
       <DataTable rows={ctx.db.assetTaxRows} cols={cols} />
       {edit && (

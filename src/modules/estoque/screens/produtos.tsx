@@ -49,6 +49,8 @@ function C01() {
       <PageHeader code="C01" title="Produtos" actions={<>
         <ExportBar name="produtos" rows={rows} cols={cols} />
         <LinkBtn to={p("/cadastros/listas")}>Grupos e categorias</LinkBtn>
+        <LinkBtn to={p("/cadastros/kits")}>Montagem de kits</LinkBtn>
+        <LinkBtn to={p("/codigos-mae")}>Códigos-mãe</LinkBtn>
         {ctx.can("estoque", "criar") && !ctx.readOnly && <><LinkBtn to={p("/cadastros/produtos/importar")}>Importar planilha</LinkBtn><LinkBtn variant="primary" to={p("/cadastros/produtos/novo")}>Novo produto</LinkBtn></>}
       </>} />
       {ctx.readOnly && <ReadOnlyBanner />}
@@ -451,7 +453,7 @@ function C19() {
   const setComp = (i: number, v: Partial<{ productId: string; qty: number }>) => setF((x) => x && { ...x, components: x.components.map((c, k) => (k === i ? { ...c, ...v } : c)) });
   return (
     <>
-      <PageHeader code="C19" title="Montagem de kits" subtitle="O kit junta dois ou mais produtos. Ao vender o kit, o estoque de cada produto dele é baixado." actions={canEdit && !f ? <Btn onClick={() => setF(blankKit())}>Novo kit</Btn> : undefined} />
+      <PageHeader code="C19" title="Montagem de kits" subtitle="O kit junta dois ou mais produtos. Ao vender o kit, o estoque de cada produto dele é baixado." actions={<><LinkBtn to={p("/cadastros/produtos")}>Voltar aos produtos</LinkBtn>{canEdit && !f && <Btn onClick={() => setF(blankKit())}>Novo kit</Btn>}</>} />
       {ctx.readOnly && <ReadOnlyBanner />}
       {f && (
         <Card title={f.id ? "Editar kit" : "Novo kit"} className="mb-3">

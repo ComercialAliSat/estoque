@@ -119,7 +119,7 @@ function C12() {
   const rows = ctx.db.taxTypes.filter((t) => ctx.companyIds.includes(t.companyId));
   return (
     <>
-      <PageHeader code="C12" title="Tipos de tributação" subtitle="Regras fiscais são dados editáveis; nada fixo no código. Os tipos de exemplo vêm com alíquota zero e precisam ser validados pelo Fiscal/contador." actions={ctx.can("fiscal", "criar") && !ctx.readOnly ? <LinkBtn variant="primary" to={p("/cadastros/tributacao/novo")}>Novo tipo</LinkBtn> : undefined} />
+      <PageHeader code="C12" title="Tipos de tributação" subtitle="Regras fiscais são dados editáveis; nada fixo no código. Os tipos de exemplo vêm com alíquota zero e precisam ser validados pelo Fiscal/contador." actions={<><LinkBtn to={p("/cadastros/difal")}>Política DIFAL</LinkBtn><LinkBtn to={p("/cadastros/ativo-imobilizado")}>Tributação do ativo imobilizado</LinkBtn>{ctx.can("fiscal", "criar") && !ctx.readOnly && <LinkBtn variant="primary" to={p("/cadastros/tributacao/novo")}>Novo tipo</LinkBtn>}</>} />
       <DataTable rows={rows} cols={[
         { h: "Nome", cell: (r) => r.name }, { h: "Empresa", cell: (r) => ctx.db.companies.find((c) => c.id === r.companyId)?.name }, { h: "Operação", cell: (r) => r.operation },
         { h: "UF origem → destino", cell: (r) => `${r.ufFrom} → ${r.ufTo}` }, { h: "Versão", cell: (r) => r.version, right: true }, { h: "Situação", cell: (r) => <StatusBadge s={r.active ? "ativo" : "inativo"} /> },

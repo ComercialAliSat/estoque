@@ -19,7 +19,7 @@ function F01() {
   const rows = ctx.db.motherCodes.filter((m) => ctx.companyIds.includes(m.companyId));
   return (
     <>
-      <PageHeader code="F01" title="Códigos-mãe" actions={<><LinkBtn to={p("/leitura")}>Ler código</LinkBtn>{!ctx.readOnly && ctx.can("estoque", "criar") && <LinkBtn variant="primary" to={p("/codigos-mae/novo")}>Novo código-mãe</LinkBtn>}</>} />
+      <PageHeader code="F01" title="Códigos-mãe" actions={<><LinkBtn to={p("/cadastros/produtos")}>Voltar aos produtos</LinkBtn><LinkBtn to={p("/leitura")}>Ler código</LinkBtn>{!ctx.readOnly && ctx.can("estoque", "criar") && <LinkBtn variant="primary" to={p("/codigos-mae/novo")}>Novo código-mãe</LinkBtn>}</>} />
       {ctx.readOnly && <ReadOnlyBanner />}
       <DataTable rows={rows} cols={[
         { h: "Código", cell: (m) => <span className="font-mono">{m.token}</span> }, { h: "Caixa", cell: (m) => m.box },

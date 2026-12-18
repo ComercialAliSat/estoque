@@ -54,7 +54,7 @@ function E01() {
   ];
   return (
     <>
-      <PageHeader code="E01" title="Entradas" subtitle="O saldo só entra depois de fechar a conferência." actions={<><ExportBar name="entradas" rows={rows} cols={cols} />{!ctx.readOnly && ctx.can("estoque", "criar") && <LinkBtn variant="primary" to={p("/estoque/entradas/nova")}>Nova entrada</LinkBtn>}</>} />
+      <PageHeader code="E01" title="Entradas" subtitle="O saldo só entra depois de fechar a conferência." actions={<><ExportBar name="entradas" rows={rows} cols={cols} />{ctx.isAdmin && <LinkBtn to={p("/estoque/ajustes")}>Ajustes de auditoria</LinkBtn>}{!ctx.readOnly && ctx.can("estoque", "criar") && <LinkBtn variant="primary" to={p("/estoque/entradas/nova")}>Nova entrada</LinkBtn>}</>} />
       {ctx.readOnly && <ReadOnlyBanner />}
       <div className="mb-3"><Select className="max-w-52" value={st} onChange={(e) => setSt(e.target.value)}><option value="">Todas</option>{["rascunho", "em_conferencia", "divergente", "fechada", "estornada"].map((s) => <option key={s}>{s}</option>)}</Select></div>
       <DataTable rows={rows} cols={cols} onRow={(i) => p(to(i.status === "em_conferencia" || i.status === "divergente" ? "/estoque/entradas/:id/conferencia" : "/estoque/entradas/:id", { id: i.id }))} empty={<Empty text="Nenhuma entrada." action={<LinkBtn variant="primary" to={p("/estoque/entradas/nova")}>Nova entrada</LinkBtn>} />} />

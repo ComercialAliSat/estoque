@@ -10,7 +10,7 @@ export interface ScreenDef {
   paths: string[];
   area: Area | "geral";
   adminOnly?: boolean;
-  menu?: string; // grupo de menu em que aparece como atalho
+  menu?: string; // grupo de menu em que aparece como atalho; sem ele, a tela é aberta por um botão de outra tela
 }
 
 const S = (code: string, title: string, paths: string | string[], area: ScreenDef["area"] = "estoque", extra: Partial<ScreenDef> = {}): ScreenDef => ({
@@ -27,19 +27,19 @@ export const SCREENS: ScreenDef[] = [
   S("A06", "Escolha de empresa", "/empresa", "geral"),
   S("A07", "Sem acesso", "/sem-acesso", "geral"),
   S("A08", "Meu perfil", "/perfil", "geral"),
-  S("A09", "Configuração inicial", "/admin/configuracao-inicial", "geral", { adminOnly: true, menu: "Administração" }),
+  S("A09", "Configuração inicial", "/admin/configuracao-inicial", "geral", { adminOnly: true }),
   // B. Início
   S("B01", "Painel inicial", "", "geral", { menu: "Início" }),
   S("B02", "Busca global", "/busca", "geral"),
-  S("B03", "Pendências e avisos", "/pendencias", "geral", { menu: "Início" }),
-  S("B04", "Pontos a confirmar", "/pendencias/decisoes", "geral", { adminOnly: true, menu: "Início" }),
+  S("B03", "Pendências e avisos", "/pendencias", "geral"),
+  S("B04", "Pontos a confirmar", "/pendencias/decisoes", "geral", { adminOnly: true }),
   // C. Cadastros
   S("C01", "Produtos", "/cadastros/produtos", "estoque", { menu: "Cadastros" }),
   S("C02", "Criar ou editar produto", ["/cadastros/produtos/novo", "/cadastros/produtos/:id/editar"]),
   S("C03", "Detalhe do produto", "/cadastros/produtos/:id"),
   S("C04", "Importar produtos por planilha", "/cadastros/produtos/importar"),
-  S("C16", "Grupos e categorias", "/cadastros/listas", "estoque", { menu: "Cadastros" }),
-  S("C19", "Montagem de kits", "/cadastros/kits", "estoque", { menu: "Cadastros" }),
+  S("C16", "Grupos e categorias", "/cadastros/listas", "estoque"),
+  S("C19", "Montagem de kits", "/cadastros/kits", "estoque"),
   S("C08", "Fornecedores", "/cadastros/fornecedores", "estoque", { menu: "Cadastros" }),
   S("C09", "Ficha do fornecedor", ["/cadastros/fornecedores/novo", "/cadastros/fornecedores/:id"]),
   S("C10", "Locais de estoque", "/cadastros/locais", "estoque", { menu: "Cadastros" }),
@@ -47,8 +47,8 @@ export const SCREENS: ScreenDef[] = [
   S("C12", "Tipos de tributação", "/cadastros/tributacao", "fiscal", { menu: "Cadastros" }),
   S("C13", "Editor do tipo de tributação", ["/cadastros/tributacao/novo", "/cadastros/tributacao/:id"], "fiscal"),
   S("C14", "CFOP e NCM por produto", "/cadastros/tributacao/produtos", "fiscal"),
-  S("C17", "Política DIFAL", "/cadastros/difal", "fiscal", { menu: "Cadastros" }),
-  S("C18", "Tributação do ativo imobilizado", "/cadastros/ativo-imobilizado", "fiscal", { menu: "Cadastros" }),
+  S("C17", "Política DIFAL", "/cadastros/difal", "fiscal"),
+  S("C18", "Tributação do ativo imobilizado", "/cadastros/ativo-imobilizado", "fiscal"),
   S("C15", "Serviços", "/cadastros/servicos", "estoque", { menu: "Cadastros" }),
   // D. Compras e importação
   S("D01", "Pedidos de compra", "/compras/pedidos", "financeiro", { menu: "Compras e importação" }),
@@ -69,11 +69,11 @@ export const SCREENS: ScreenDef[] = [
   S("E07", "Detalhe da entrada", "/estoque/entradas/:id"),
   S("E08", "Custo por lote e série", "/estoque/entradas/:id/custos", "financeiro"),
   // F. Código-mãe
-  S("F01", "Códigos-mãe", "/codigos-mae", "estoque", { menu: "Estoque" }),
+  S("F01", "Códigos-mãe", "/codigos-mae", "estoque"),
   S("F02", "Gerar código-mãe", "/codigos-mae/novo"),
   S("F03", "Prévia do código-mãe", "/codigos-mae/revisao"),
   S("F04", "Detalhe do código-mãe", "/codigos-mae/:id"),
-  S("F05", "Leitor universal", "/leitura", "estoque", { menu: "Estoque" }),
+  S("F05", "Leitor universal", "/leitura", "estoque"),
   S("F06", "Etiquetas", "/estoque/etiquetas"),
   // G. Saídas
   S("G01", "Saídas", "/estoque/saidas", "estoque", { menu: "Estoque" }),
@@ -97,7 +97,7 @@ export const SCREENS: ScreenDef[] = [
   S("H04", "Inventários", "/estoque/inventarios", "estoque", { menu: "Estoque" }),
   S("H05", "Contagem", "/estoque/inventarios/:id"),
   S("H06", "Aprovação de ajuste", "/estoque/inventarios/:id/revisao"),
-  S("H08", "Ajustes de auditoria", "/estoque/ajustes", "estoque", { menu: "Estoque", adminOnly: true }),
+  S("H08", "Ajustes de auditoria", "/estoque/ajustes", "estoque", { adminOnly: true }),
   S("H09", "Nova nota de auditoria", "/estoque/ajustes/novo", "estoque", { adminOnly: true }),
   S("H10", "Nota de auditoria", "/estoque/ajustes/:id", "estoque", { adminOnly: true }),
   // I. Comercial
@@ -142,7 +142,7 @@ export const SCREENS: ScreenDef[] = [
   // N. Administração
   S("N01", "Usuários", "/admin/usuarios", "geral", { adminOnly: true, menu: "Administração" }),
   S("N02", "Criar ou editar usuário", ["/admin/usuarios/novo", "/admin/usuarios/:id"], "geral", { adminOnly: true }),
-  S("N03", "Áreas e permissões", "/admin/areas", "geral", { adminOnly: true, menu: "Administração" }),
+  S("N03", "Áreas e permissões", "/admin/areas", "geral", { adminOnly: true }),
   S("N04", "Editar área", "/admin/areas/:id", "geral", { adminOnly: true }),
   S("N05", "Empresas", "/admin/empresas", "geral", { adminOnly: true, menu: "Administração" }),
   S("N06", "Editar empresa", "/admin/empresas/:id", "geral", { adminOnly: true }),

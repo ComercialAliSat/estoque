@@ -37,7 +37,7 @@ function H08() {
   ];
   return (
     <>
-      <PageHeader code="H08" title="Ajustes de auditoria" subtitle={`Entrada e saída manuais de estoque. ${AUDIT_NOTE_LABEL}.`} actions={<><ExportBar name="notas-auditoria" rows={rows} cols={cols} />{!ctx.readOnly && <LinkBtn variant="primary" to={p("/estoque/ajustes/novo")}>Nova nota de auditoria</LinkBtn>}</>} />
+      <PageHeader code="H08" title="Ajustes de auditoria" subtitle={`Entrada e saída manuais de estoque. ${AUDIT_NOTE_LABEL}.`} actions={<><LinkBtn to={p("/estoque/entradas")}>Voltar às entradas</LinkBtn><ExportBar name="notas-auditoria" rows={rows} cols={cols} />{!ctx.readOnly && <LinkBtn variant="primary" to={p("/estoque/ajustes/novo")}>Nova nota de auditoria</LinkBtn>}</>} />
       <DataTable rows={rows} cols={cols} onRow={(n) => p(to("/estoque/ajustes/:id", { id: n.id }))} empty={<Empty text="Nenhuma nota de auditoria ainda." />} />
     </>
   );
