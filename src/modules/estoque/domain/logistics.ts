@@ -17,6 +17,14 @@ export interface NewTransfer {
   toCompanyId?: Id;
   serials: string[];
   transferValue?: Record<string, number>;
+  withInvoice?: boolean;
+}
+
+/** Entre empresas sempre tem nota. Nos demais casos vale a escolha da transferência; sem escolha: técnico não precisa, entre locais segue o parâmetro. */
+export function transferNeedsInvoice(db: Db, t: Pick<Transfer, "kind" | "withInvoice">): boolean {
+  if (t.kind === "entre_empresas") return true;
+  if (t.withInvoice !== undefined) return t.withInvoice;
+  return t.kind === "entre_locais" && db.params.transferSameCompanyNeedsInvoice;
 }
 
 export function createTransfer(db: Db, input: NewTransfer, _by: string): Transfer {
@@ -46,6 +54,7 @@ export function createTransfer(db: Db, input: NewTransfer, _by: string): Transfe
     toLocationId: input.toLocationId,
     serials: codes,
     transferValue: input.transferValue ?? {},
+    withInvoice: input.kind === "entre_empresas" ? undefined : input.withInvoice,
     status: "rascunho",
     createdAt: nowIso(),
   };
@@ -87,7 +96,7 @@ export function reviewTransfer(db: Db, id: Id) {
 export function sendTransfer(db: Db, id: Id, by: string) {
   const t = mustTransfer(db, id);
   if (t.status !== "revisada") throw new DomainError("estado", "Revise a transferência antes de enviar.");
-  const needsInvoice = t.kind === "entre_empresas" || (t.kind === "entre_locais" && db.params.transferSameCompanyNeedsInvoice);
+  const needsInvoice = transferNeedsInvoice(db, t);
   atomic(db, () => {
     if (needsInvoice) {
       const inv = createInvoiceDraft(db, {

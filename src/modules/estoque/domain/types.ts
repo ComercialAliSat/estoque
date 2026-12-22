@@ -455,6 +455,8 @@ export interface Transfer {
   transferValue: Record<string, number>;
   status: "rascunho" | "revisada" | "em_transito" | "recebida" | "divergente";
   invoiceId?: Id;
+  /** Escolha na criação (só fora de entre empresas): com ou sem nota. Sem valor, vale o padrão. */
+  withInvoice?: boolean;
   sentAt?: string;
   receivedAt?: string;
   createdAt: string;

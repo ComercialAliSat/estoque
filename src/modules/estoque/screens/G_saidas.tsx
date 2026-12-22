@@ -16,7 +16,7 @@ import { resolveScan } from "../domain/mothercode";
 import {
   addOutboundSerial, createOutbound, outboundMaterials, createReturn, registerShipping, removeOutboundSerial, reviewOutbound, triageReturn,
 } from "../domain/sales";
-import { openAssist } from "../domain/logistics";
+import { openAssist, transferNeedsInvoice } from "../domain/logistics";
 import type { Db, Outbound, OutboundKind } from "../domain/types";
 import { brl, dt } from "../format";
 import { takePending } from "../leitura";
@@ -361,6 +361,7 @@ function G11() {
   const act = useAct();
   const toast = useToast();
   const [f, setF] = useState({ kind: "entre_locais" as "entre_locais" | "entre_empresas" | "tecnico_terceiro", from: "", to: "", toCompany: "" });
+  const [invChoice, setInvChoice] = useState<boolean | undefined>(undefined);
   const [serials, setSerials] = useState<string[]>([]);
   const [val, setVal] = useState("");
   useEffect(() => {
@@ -369,6 +370,8 @@ function G11() {
   }, []);
   const mine = ctx.db.locations.filter((l) => ctx.company && l.companyId === ctx.company.id && l.active);
   const dests = f.kind === "entre_empresas" ? ctx.db.locations.filter((l) => l.companyId === f.toCompany && l.active) : f.kind === "tecnico_terceiro" ? mine.filter((l) => l.type === "tecnico") : mine;
+  const toTech = f.kind === "tecnico_terceiro" || ctx.db.locations.find((l) => l.id === f.to)?.type === "tecnico";
+  const withInvoice = invChoice ?? (toTech ? false : ctx.db.params.transferSameCompanyNeedsInvoice);
   const add = () => pick(val, (key) => {
     const r = resolveScan(ctx.db, key, "transferencia", ctx.company?.id ?? "", serials);
     if (r.kind === "desconhecido") return toast.err(r.issues[0].message);
@@ -387,11 +390,12 @@ function G11() {
           <Field label="Origem"><Select value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })}><option value="">Escolha…</option>{mine.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select></Field>
           {f.kind === "entre_empresas" && <Field label="Empresa de destino"><Select value={f.toCompany} onChange={(e) => setF({ ...f, toCompany: e.target.value, to: "" })}><option value="">Escolha…</option>{ctx.db.companies.filter((c) => c.id !== ctx.company?.id && ctx.user.companyIds.includes(c.id)).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>}
           <Field label="Destino"><Select value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })}><option value="">Escolha…</option>{dests.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select></Field>
+          {f.kind !== "entre_empresas" && <Field label="Nota fiscal"><Select value={withInvoice ? "sim" : "nao"} onChange={(e) => setInvChoice(e.target.value === "sim")}><option value="nao">Sem nota</option><option value="sim">Com nota de transferência</option></Select></Field>}
         </div>
         <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); add(); }}><Input className="max-w-sm font-mono" placeholder="Leia a série ou código-mãe" value={val} onChange={(e) => setVal(e.target.value)} /><Btn type="submit">Ler</Btn></form>
         <ul className="mt-2 flex flex-wrap gap-2">{serials.map((s) => <li key={s}><Badge tone="blue">{s} <button aria-label={`Remover ${s}`} onClick={() => setSerials(serials.filter((x) => x !== s))}>✕</button></Badge></li>)}</ul>
         <div className="mt-4 flex gap-2">
-          <Btn disabled={ctx.readOnly || !f.from || !f.to || serials.length === 0} onClick={() => act((db) => createTransfer(db, { companyId: ctx.company!.id, kind: f.kind, fromLocationId: f.from, toLocationId: f.to, toCompanyId: f.toCompany || undefined, serials }, ctx.user.id), { ok: "Transferência criada.", go: (t) => p(to("/estoque/transferencias/:id/revisar", { id: t.id })) })}>Continuar</Btn>
+          <Btn disabled={ctx.readOnly || !f.from || !f.to || serials.length === 0} onClick={() => act((db) => createTransfer(db, { companyId: ctx.company!.id, kind: f.kind, fromLocationId: f.from, toLocationId: f.to, toCompanyId: f.toCompany || undefined, serials, withInvoice: f.kind === "entre_empresas" ? undefined : withInvoice }, ctx.user.id), { ok: "Transferência criada.", go: (t) => p(to("/estoque/transferencias/:id/revisar", { id: t.id })) })}>Continuar</Btn>
           <LinkBtn to={p("/estoque/transferencias")}>Cancelar</LinkBtn>
         </div>
       </Card>
@@ -407,13 +411,13 @@ function G12() {
   const t = ctx.db.transfers.find((x) => x.id === id && ctx.companyIds.includes(x.companyId));
   const [edit, setEdit] = useState<Record<string, string>>({});
   if (!t) return <Empty text="Transferência não encontrada." action={<LinkBtn to={p("/estoque/transferencias")}>Voltar</LinkBtn>} />;
-  const needsInvoice = t.kind === "entre_empresas" || (t.kind === "entre_locais" && ctx.db.params.transferSameCompanyNeedsInvoice);
+  const needsInvoice = transferNeedsInvoice(ctx.db, t);
   const lname = (x: string) => ctx.db.locations.find((l) => l.id === x)?.name;
   return (
     <>
       <PageHeader code="G12" title="Revisão da transferência" subtitle="O valor é editável por usuário autorizado (RN-013) e registra quem e quando." />
       <Card>
-        <KV items={[["Tipo", t.kind.replace(/_/g, " ")], ["Origem", lname(t.fromLocationId)], ["Destino", lname(t.toLocationId)], ["Documento exigido", needsInvoice ? "Nota de transferência (simulada)" : "Nenhum (mesma empresa; parâmetro padrão)"]]} />
+        <KV items={[["Tipo", t.kind.replace(/_/g, " ")], ["Origem", lname(t.fromLocationId)], ["Destino", lname(t.toLocationId)], ["Documento exigido", needsInvoice ? "Nota de transferência (simulada)" : "Nenhum (sem nota, escolhido na criação)"]]} />
         <div className="mt-3"><DataTable rows={t.serials} cols={[{ h: "Série", cell: (s) => s }, { h: "Valor de transferência", right: true, cell: (s) => <span className="flex justify-end gap-1"><Input type="number" min={0} step="0.01" className="w-32 text-right" value={edit[s] ?? t.transferValue[s] ?? 0} onChange={(e) => setEdit({ ...edit, [s]: e.target.value })} disabled={t.status !== "rascunho" && t.status !== "revisada"} /><Btn variant="ghost" disabled={edit[s] === undefined} onClick={() => act((db) => editTransferValue(db, t.id, s, Number(edit[s]), ctx.user.id), { ok: "Valor atualizado." })}>OK</Btn></span> }]} /></div>
         <div className="mt-4 flex gap-2">
           {t.status === "rascunho" && <Btn onClick={() => act((db) => reviewTransfer(db, t.id), { ok: "Revisada." })} disabled={ctx.readOnly}>Marcar como revisada</Btn>}
