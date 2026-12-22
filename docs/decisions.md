@@ -50,3 +50,6 @@ Formato: data · dúvida · escolha · motivo.
 - Saem do menu e passam a ser abertas por botão: grupos e categorias, montagem de kits e códigos-mãe (em Produtos); política DIFAL e ativo imobilizado (em Tipos de tributação); ajustes de auditoria (em Entradas).
 - Pendências e pontos a confirmar aparecem no Painel inicial; o sino leva para lá.
 - Saem do menu sem botão: leitor universal (segue em Códigos-mãe, "Ler código"), configuração inicial e áreas e permissões (permissões virão da integração com o Argos; continuam editáveis por usuário).
+
+## Traxor: tudo para venda (22/12/2026)
+Produtos e dados de tributação são globais (já valem para as duas empresas). Na TRAXOR a venda e a remessa para troca sempre seguem a regra de revenda (CST 51, CFOP 5102/6102, cbenef RS052158), mesmo que o produto esteja como imobilizado (C) no cadastro. A empresa é identificada pelo nome (contém "traxor") em `isResaleOnly`. Quantidades e séries da Traxor entram por nota de auditoria. Comodato não foi bloqueado.

@@ -1,7 +1,7 @@
 // Regras de ICMS na venda e na remessa para troca/substituição (origem RS), informadas pelo usuário em 16/12/2026.
 // Confirmar com o contador.
 import { round2 } from "./core";
-import type { Db, Invoice, Product } from "./types";
+import type { Company, Db, Invoice, Product } from "./types";
 
 export const ORIGIN_UF = "RS";
 export const SALE_RULES = {
@@ -22,17 +22,20 @@ export function stateRate(product: Product, customerUf: string | undefined): num
 }
 
 /** Remessa para troca/substituição: ICMS zero nos dois casos; na revenda a alíquota aparece na nota. */
-export function exchangeTax(product: Product, customerUf: string | undefined, value: number) {
-  const kind = isFixedAsset(product) ? "imobilizado" as const : "revenda" as const;
+export function exchangeTax(product: Product, customerUf: string | undefined, value: number, resaleOnly = false) {
+  const kind = isFixedAsset(product, resaleOnly) ? "imobilizado" as const : "revenda" as const;
   const r = EXCHANGE_RULES[kind];
   const rate = kind === "revenda" ? stateRate(product, customerUf) : 0;
   return { kind, cst: r.cst, cfop: `${customerUf === ORIGIN_UF ? "5" : "6"}${r.cfop}`, base: rate ? round2(value) : 0, rate, deferral: 0, icms: 0, cbenef: "" };
 }
 
-export const isFixedAsset = (p: Product) => p.recordType === "C" || !!p.fiscal?.assetTable;
+export const isFixedAsset = (p: Product, resaleOnly = false) => !resaleOnly && (p.recordType === "C" || !!p.fiscal?.assetTable);
 
-export function saleTax(product: Product, customerUf: string | undefined, value: number) {
-  const kind = isFixedAsset(product) ? "imobilizado" as const : "revenda" as const;
+/** Na TRAXOR todos os produtos são para venda (nunca ativo imobilizado), qualquer que seja o tipo gravado no cadastro. */
+export const isResaleOnly = (company: Pick<Company, "name"> | null | undefined) => /traxor/i.test(company?.name ?? "");
+
+export function saleTax(product: Product, customerUf: string | undefined, value: number, resaleOnly = false) {
+  const kind = isFixedAsset(product, resaleOnly) ? "imobilizado" as const : "revenda" as const;
   const r = SALE_RULES[kind];
   const base = r.rate ? round2(value) : 0;
   // ICMS devido = BC x alíquota, menos a parte diferida (17% com 29,4118% de diferimento = 12%)
@@ -43,11 +46,12 @@ export function saleTax(product: Product, customerUf: string | undefined, value:
 /** Aplica a regra aos itens de uma nota de venda (ou de troca) e devolve o total de ICMS e a base de mercadoria de revenda. */
 export function applySaleTax(db: Db, inv: Invoice, exchange = false) {
   const uf = db.customers.find((c) => c.id === inv.customerId)?.uf;
+  const resaleOnly = isResaleOnly(db.companies.find((c) => c.id === inv.companyId));
   let icms = 0, resale = 0;
   for (const it of inv.items) {
     const product = db.products.find((p) => p.id === it.productId);
     if (!product) continue;
-    const t = (exchange ? exchangeTax : saleTax)(product, uf, it.qty * it.unitValue);
+    const t = (exchange ? exchangeTax : saleTax)(product, uf, it.qty * it.unitValue, resaleOnly);
     Object.assign(it, { cfop: t.cfop, cst: t.cst, cbenef: t.cbenef, icmsBase: t.base, icmsRate: t.rate, icmsDeferral: t.deferral, icms: t.icms });
     icms += t.icms;
     if (!exchange && t.kind === "revenda") resale += it.qty * it.unitValue;

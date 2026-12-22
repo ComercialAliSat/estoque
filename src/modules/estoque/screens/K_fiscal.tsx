@@ -1,4 +1,4 @@
-import { applySaleTax, exchangeTax, saleTax } from "../domain/saleTax";
+import { applySaleTax, exchangeTax, isResaleOnly, saleTax } from "../domain/saleTax";
 import { useRef, useState, type ComponentType } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -91,7 +91,7 @@ function K02() {
   const ruled = operation === "venda" || exchange;
   const taxOf = (i: { serial?: string; productId?: string; qty: number; unit: number }) => {
     const prod = ruled ? productOf(i.serial, i.productId) : undefined;
-    return prod ? (exchange ? exchangeTax : saleTax)(prod, customer?.uf, i.qty * i.unit) : undefined;
+    return prod ? (exchange ? exchangeTax : saleTax)(prod, customer?.uf, i.qty * i.unit, isResaleOnly(company)) : undefined;
   };
   const cfopOf = () => tt?.cfop ?? "";
   // PIS, COFINS e IPI continuam vindo do tipo de tributação, só sobre mercadoria de revenda
