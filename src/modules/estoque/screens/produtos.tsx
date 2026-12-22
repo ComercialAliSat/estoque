@@ -7,6 +7,7 @@ import {
 import { ProductCombo } from "../components/productPicker";
 import { audit, balance, nextId } from "../domain/core";
 import { compatibleWith, duplicateProduct, emptyProduct, LIST_KINDS, saveProductExtra, SPEC_SUGGESTIONS, listName, ORIGINS, PRODUCT_TYPES, productQty, saveListItem, setProductActive } from "../domain/products";
+import { isResaleOnly, shownType } from "../domain/saleTax";
 import { isKit, saveKit } from "../domain/kits";
 import { parseCsv } from "../domain/sheets";
 import type { Db, ListKind, Product, ProductFiscal } from "../domain/types";
@@ -26,15 +27,16 @@ function C01() {
   const [type, setType] = useState("");
   const [group, setGroup] = useState("");
   const [status, setStatus] = useState("ativos");
+  const resale = isResaleOnly(ctx.company);
   const rows = ctx.db.products.filter((x) =>
-    (!type || x.recordType === type) && (!group || x.groupId === group) && (status === "todos" || x.active === (status === "ativos")) &&
+    (!type || shownType(x, resale) === type) && (!group || x.groupId === group) && (status === "todos" || x.active === (status === "ativos")) &&
     `${x.code} ${x.name} ${x.ncm}`.toLowerCase().includes(q.toLowerCase()));
   const canEdit = !ctx.readOnly && ctx.can("estoque", "editar");
   const canCreate = !ctx.readOnly && ctx.can("estoque", "criar");
   const cols: Col<Product>[] = [
     { h: "Código", cell: (r) => r.code, export: (r) => r.code },
     { h: "Nome", cell: (r) => r.name, export: (r) => r.name },
-    { h: "Tipo", cell: (r) => PRODUCT_TYPES[r.recordType], export: (r) => PRODUCT_TYPES[r.recordType] },
+    { h: "Tipo", cell: (r) => PRODUCT_TYPES[shownType(r, resale)], export: (r) => PRODUCT_TYPES[shownType(r, resale)] },
     { h: "Grupo", cell: (r) => listName(ctx.db, r.groupId), export: (r) => listName(ctx.db, r.groupId) },
     { h: "Quantidade", cell: (r) => (r.recordType === "S" ? "—" : productQty(ctx.db, r.id, ctx.companyIds)), right: true, export: (r) => productQty(ctx.db, r.id, ctx.companyIds) },
     { h: "Preço de venda", cell: (r) => (r.salePrice ? brl(r.salePrice) : "—"), right: true, export: (r) => r.salePrice ?? "" },
@@ -286,7 +288,7 @@ function C03() {
             <div className="flex flex-wrap gap-4">
               {prod.image && <img src={prod.image} alt={`Foto de ${prod.name}`} className="h-32 w-32 rounded-lg border border-slate-200 object-contain" />}
               <div className="min-w-0 flex-1"><KV items={[
-                ["Quantidade em estoque", <strong key="q">{productQty(db, prod.id, ctx.companyIds)} {prod.unit}</strong>], ["Tipo", PRODUCT_TYPES[prod.recordType]],
+                ["Quantidade em estoque", <strong key="q">{productQty(db, prod.id, ctx.companyIds)} {prod.unit}</strong>], ["Tipo", PRODUCT_TYPES[shownType(prod, isResaleOnly(ctx.company))]],
                 ["Grupo", listName(db, prod.groupId)], ["Categoria", listName(db, prod.categoryId)], ["Centro de receitas", listName(db, prod.revenueCenterId)], ["Fornecedor", supplierName(db, prod.supplierId)],
                 ["Preço de venda", prod.salePrice ? brl(prod.salePrice) : "—"], ...(ctx.seeCost ? ([["Custo de referência", prod.costPrice ? brl(prod.costPrice) : "—"]] as [string, string][]) : []),
                 ["Peso bruto / líquido", `${prod.grossWeight ?? "—"} / ${prod.netWeight ?? "—"} kg`], ["Medidas (C × L × A)", `${prod.length ?? "—"} × ${prod.width ?? "—"} × ${prod.height ?? "—"} cm`],

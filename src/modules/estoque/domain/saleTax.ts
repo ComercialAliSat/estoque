@@ -31,6 +31,9 @@ export function exchangeTax(product: Product, customerUf: string | undefined, va
 
 export const isFixedAsset = (p: Product, resaleOnly = false) => !resaleOnly && (p.recordType === "C" || !!p.fiscal?.assetTable);
 
+/** Tipo mostrado: na TRAXOR o imobilizado (C) aparece como produto para venda (P). */
+export const shownType = (p: Product, resaleOnly: boolean): Product["recordType"] => (resaleOnly && p.recordType === "C" ? "P" : p.recordType);
+
 /** Na TRAXOR todos os produtos são para venda (nunca ativo imobilizado), qualquer que seja o tipo gravado no cadastro. */
 export const isResaleOnly = (company: Pick<Company, "name"> | null | undefined) => /traxor/i.test(company?.name ?? "");
 
